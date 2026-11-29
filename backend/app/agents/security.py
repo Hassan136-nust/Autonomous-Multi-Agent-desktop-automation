@@ -4,7 +4,9 @@ Security & Policy Agent & Untrusted Content Shield
 Human-Governed Autonomous Multi-Agent Desktop Automation Platform & AI Chief of Staff
 """
 
+import math
 import re
+import secrets
 from typing import Dict, Any, List
 from app.agents.protocols import AgentRole, MessageType, AgentMessageEnvelope
 
@@ -29,11 +31,35 @@ class SecurityAgent:
     ]
 
     @classmethod
+    def generate_canary_token(cls) -> str:
+        """Generates a cryptographic canary token to detect system prompt exfiltration."""
+        return f"ORRERY_CANARY_{secrets.token_hex(8)}"
+
+    @classmethod
+    def verify_canary_leak(cls, output_text: str, canary_token: str) -> bool:
+        """Returns True if the canary token leaked into untrusted output."""
+        return canary_token in output_text
+
+    @classmethod
+    def compute_shannon_entropy(cls, text: str) -> float:
+        """Computes Shannon entropy to detect obfuscated or base64-encoded injection payloads."""
+        if not text:
+            return 0.0
+        freq = {ch: text.count(ch) for ch in set(text)}
+        length = len(text)
+        return -sum((count / length) * math.log2(count / length) for count in freq.values())
+
+    @classmethod
     def scan_for_injections(cls, text: str) -> List[str]:
         findings = []
         for pattern in cls.PROMPT_INJECTION_SIGNATURES:
             if pattern.search(text):
                 findings.append(f"Prompt injection pattern detected: '{pattern.pattern}'")
+        # Check for high-entropy obfuscated segments (>120 chars with entropy > 5.3)
+        for token in text.split():
+            if len(token) > 120 and cls.compute_shannon_entropy(token) > 5.3:
+                findings.append("High-entropy obfuscated payload detected (potential encoded injection)")
+                break
         return findings
 
     @classmethod
