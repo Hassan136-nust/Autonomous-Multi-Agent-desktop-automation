@@ -33,7 +33,7 @@ class Settings(BaseSettings):
 
     # AI Model Providers & Keys
     GROQ_API_KEY: str = Field(default="", description="Groq API Key (Free, fast LPU inference)")
-    GROQ_MODEL: str = "llama-3.3-70b-versatile"
+    GROQ_MODEL: str = "openai/gpt-oss-120b"
     GEMINI_API_KEY: str = Field(default="", description="Google Gemini API Key")
     GEMINI_MODEL: str = "gemini-1.5-pro-latest"
     OPENAI_API_KEY: str = Field(default="", description="OpenAI API Key")
