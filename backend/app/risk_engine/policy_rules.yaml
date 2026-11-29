@@ -1,0 +1,22 @@
+# Policy-as-Code Rules (Zero-Trust Governance)
+version: "2.0"
+default_action: "deny"
+
+rules:
+  - id: "deny-system-root-write"
+    description: "Block any write/delete to OS system directories"
+    operations: ["write", "delete", "execute"]
+    target_patterns: ["C:\\\\Windows", "/etc/", "/usr/", "/bin/", "System32"]
+    decision: "BLOCKED"
+
+  - id: "require-approval-external-network"
+    description: "Require human sign-off for external API mutations or financial actions"
+    operations: ["post", "delete", "transfer", "deploy"]
+    target_patterns: ["stripe.com", "github.com", "aws.amazon.com", "prod"]
+    decision: "REQUIRE_APPROVAL"
+
+  - id: "allow-readonly-research"
+    description: "Auto-allow read-only research and local RAG queries"
+    operations: ["read", "search", "analyze"]
+    target_patterns: ["*"]
+    decision: "AUTO_ALLOW"

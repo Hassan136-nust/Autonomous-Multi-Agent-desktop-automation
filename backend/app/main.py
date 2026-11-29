@@ -13,6 +13,7 @@ from app.config import settings
 from app.core.event_bus import sio
 from app.database.session import init_db
 from app.observability.metrics import ObservabilityMiddleware, metrics_response
+from app.core.rate_limiter import TokenBucketRateLimiter
 from app.workers.queue import task_queue
 from app.api.auth import router as auth_router
 from app.api.workflows import router as workflows_router
@@ -43,8 +44,9 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# 2. Configure CORS & Observability Middleware
+# 2. Configure CORS, Rate Limiter & Observability Middleware
 app.add_middleware(ObservabilityMiddleware)
+app.add_middleware(TokenBucketRateLimiter, capacity=120, refill_rate=2.0)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
