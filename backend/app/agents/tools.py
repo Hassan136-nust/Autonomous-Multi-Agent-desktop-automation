@@ -7,7 +7,7 @@ Exposes AST-guarded shell checks, Tavily live web search, Semantic RAG lookup, a
 from typing import List, Dict, Any
 from langchain_core.tools import tool
 
-from app.risk_engine.ast_parser import CommandASTParser
+from app.risk_engine.ast_parser import CommandSafetyParser
 from app.agents.rag import rag_engine
 from app.agents.research import ResearchAgent
 
@@ -18,7 +18,7 @@ def ast_safety_check_tool(command: str) -> Dict[str, Any]:
     Validates a shell command against the AST Safety Parser before execution.
     Returns safety classification (SAFE, REVIEW, BLOCKED) and reasoning.
     """
-    return CommandASTParser.analyze_command(command)
+    return CommandSafetyParser.analyze(command)
 
 
 @tool

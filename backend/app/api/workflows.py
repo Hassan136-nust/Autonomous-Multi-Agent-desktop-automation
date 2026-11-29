@@ -7,6 +7,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from typing import Dict, Any, Optional
 from app.agents.orchestrator import chief_of_staff
+from app.agents.react_agent import run_react_workflow
+from app.services.workflow_service import WorkflowPersistenceService
+from app.workers.queue import task_queue
+from app.observability.metrics import ACTIVE_WORKFLOWS, logger
 
 router = APIRouter(prefix="/workflows", tags=["Workflows & Multi-Agent Execution"])
 
@@ -30,6 +34,16 @@ async def create_workflow(req: CreateWorkflowRequest):
         raise HTTPException(status_code=400, detail=f"Invalid mode. Choose from: {valid_modes}")
 
     state = chief_of_staff.create_workflow(mode=req.mode, goal=req.goal)
+    ACTIVE_WORKFLOWS.inc()
+    try:
+        await WorkflowPersistenceService.create_workflow_record(
+            workflow_id=state.workflow_id,
+            mode=state.mode,
+            goal=state.goal,
+        )
+    except Exception as exc:
+        logger.warning("db_persist_skipped", workflow_id=state.workflow_id, reason=str(exc))
+
     return {
         "workflow_id": state.workflow_id,
         "mode": state.mode,
@@ -38,6 +52,37 @@ async def create_workflow(req: CreateWorkflowRequest):
         "total_steps": state.total_steps,
         "plan_dag": state.plan_dag
     }
+
+
+@router.get("")
+async def list_workflows():
+    """List active workflows persisted in the database."""
+    try:
+        rows = await WorkflowPersistenceService.list_active_workflows()
+        return {"workflows": [{"id": w.id, "mode": w.mode, "goal": w.goal, "status": w.status} for w in rows]}
+    except Exception:
+        return {"workflows": [w.model_dump() for w in chief_of_staff.active_workflows.values()]}
+
+
+@router.post("/{workflow_id}/run-react")
+async def run_workflow_react(workflow_id: str):
+    """Execute a workflow goal using the real LangGraph ReAct + Groq tool-calling loop."""
+    state = chief_of_staff.active_workflows.get(workflow_id)
+    if not state:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    result = await run_react_workflow(workflow_id=workflow_id, goal=state.goal)
+    state.status = "completed"
+    ACTIVE_WORKFLOWS.dec()
+    try:
+        await WorkflowPersistenceService.update_workflow_status(
+            workflow_id=workflow_id,
+            status="completed",
+            checkpoint_state=result,
+        )
+    except Exception:
+        pass
+    return result
 
 
 @router.get("/{workflow_id}")
