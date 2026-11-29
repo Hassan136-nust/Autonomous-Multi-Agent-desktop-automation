@@ -1,0 +1,73 @@
+# -*- coding: utf-8 -*-
+"""
+Main Application Entrypoint: FastAPI + Socket.IO Server
+Human-Governed Autonomous Multi-Agent Desktop Automation Platform & AI Chief of Staff
+"""
+
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+import socketio
+
+from app.config import settings
+from app.core.event_bus import sio
+from app.database.session import init_db
+from app.api.auth import router as auth_router
+from app.api.workflows import router as workflows_router
+from app.api.approvals import router as approvals_router
+from app.api.audit import router as audit_router
+from app.api.gestures import router as gestures_router
+from app.api.health import router as health_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup: Initialize Database Tables
+    try:
+        await init_db()
+    except Exception:
+        pass
+    yield
+    # Shutdown logic
+
+
+# 1. Initialize FastAPI Application
+app = FastAPI(
+    title=settings.APP_NAME,
+    version=settings.APP_VERSION,
+    description="Scalable, Fast, and Hardened Backend for Human-Governed Multi-Agent Desktop Automation & AI Chief of Staff",
+    lifespan=lifespan
+)
+
+# 2. Configure CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 3. Mount API Routers
+app.include_router(auth_router, prefix="/api/v1")
+app.include_router(workflows_router, prefix="/api/v1")
+app.include_router(approvals_router, prefix="/api/v1")
+app.include_router(audit_router, prefix="/api/v1")
+app.include_router(gestures_router, prefix="/api/v1")
+app.include_router(health_router, prefix="/api/v1")
+
+
+@app.get("/")
+async def root():
+    return {
+        "platform": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "status": "online",
+        "docs_url": "/docs",
+        "health_url": "/api/v1/health"
+    }
+
+
+# 4. Wrap FastAPI with Socket.IO ASGI App
+# Mounts the real-time event pipeline for the 3D Agent Universe and Web Dashboard
+asgi_app = socketio.ASGIApp(sio, other_asgi_app=app)
