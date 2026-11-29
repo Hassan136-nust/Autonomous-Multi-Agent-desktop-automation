@@ -1,0 +1,35 @@
+# Python Virtual Environments
+venv/
+backend/venv/
+ENV/
+env/
+
+# Python Cache & Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local Databases & Runtime Artifacts
+*.db
+*.sqlite
+*.sqlite3
+data/
+backend/data/
+.shadow_overlay/
+backend/.shadow_overlay/
+
+# Secrets & Local Configurations (Keep .env.example)
+.env
+*.env.local
+*.env.*.local
+
+# OS Specific
+.DS_Store
+Thumbs.db
+
+# IDEs
+.vscode/
+.idea/
