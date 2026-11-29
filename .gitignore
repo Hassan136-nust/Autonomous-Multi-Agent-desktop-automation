@@ -33,3 +33,9 @@ Thumbs.db
 # IDEs
 .vscode/
 .idea/
+
+# Local automation scripts & extracted dumps
+create_commits.py
+update_proposal_script.py
+extracted_proposal.json
+commit_msg.tmp
