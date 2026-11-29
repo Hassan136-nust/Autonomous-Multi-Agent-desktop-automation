@@ -1,0 +1,75 @@
+# -*- coding: utf-8 -*-
+"""
+Workflow Persistence Service (DDD Service Layer backed by UnitOfWork)
+Persists workflows, tasks, actions, and approvals atomically to PostgreSQL/SQLite.
+"""
+
+from typing import Dict, Any, List, Optional
+from app.database.models import Workflow, Task
+from app.repositories.uow import UnitOfWork
+
+
+class WorkflowPersistenceService:
+    """Service layer bridging API/Orchestrator with atomic UnitOfWork database transactions."""
+
+    @staticmethod
+    async def create_workflow_record(
+        workflow_id: str,
+        mode: str,
+        goal: str,
+        budget_limit_usd: float = 5.0,
+    ) -> Workflow:
+        async with UnitOfWork() as uow:
+            wf = Workflow(
+                id=workflow_id,
+                mode=mode,
+                goal=goal,
+                status="created",
+                budget_limit_usd=budget_limit_usd,
+            )
+            await uow.workflows.add(wf)
+            return wf
+
+    @staticmethod
+    async def update_workflow_status(
+        workflow_id: str,
+        status: str,
+        checkpoint_state: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Workflow]:
+        async with UnitOfWork() as uow:
+            wf = await uow.workflows.get(workflow_id)
+            if wf is None:
+                return None
+            wf.status = status
+            if checkpoint_state is not None:
+                wf.checkpoint_state = checkpoint_state
+            return wf
+
+    @staticmethod
+    async def get_workflow_with_tasks(workflow_id: str) -> Optional[Workflow]:
+        async with UnitOfWork() as uow:
+            return await uow.workflows.get_with_relations(workflow_id)
+
+    @staticmethod
+    async def list_active_workflows(limit: int = 50) -> List[Workflow]:
+        async with UnitOfWork() as uow:
+            return await uow.workflows.list_active(limit=limit)
+
+    @staticmethod
+    async def record_task(
+        workflow_id: str,
+        step_number: int,
+        assigned_agent: str,
+        description: str,
+        status: str = "pending",
+    ) -> Task:
+        async with UnitOfWork() as uow:
+            task = Task(
+                workflow_id=workflow_id,
+                step_number=step_number,
+                assigned_agent=assigned_agent,
+                task_description=description,
+                status=status,
+            )
+            await uow.tasks.add(task)
+            return task
