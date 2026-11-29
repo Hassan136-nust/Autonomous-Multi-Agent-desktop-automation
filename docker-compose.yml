@@ -50,6 +50,21 @@ services:
       redis:
         condition: service_healthy
 
+  control-plane:
+    build:
+      context: ./control-plane
+      dockerfile: Dockerfile
+    container_name: orrery_control_plane
+    environment:
+      PORT: 4000
+      PYTHON_API_URL: http://api:8000
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "4000:4000"
+    depends_on:
+      - api
+      - redis
+
 volumes:
   postgres_data:
   redis_data:
