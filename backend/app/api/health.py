@@ -6,6 +6,7 @@ Health Check & SLO Telemetry API Router
 import time
 from fastapi import APIRouter
 from app.config import settings
+from app.agents.llm import LLMFactory
 
 router = APIRouter(prefix="/health", tags=["Telemetry & Health"])
 start_time = time.time()
@@ -19,6 +20,7 @@ async def health_check():
         "system": settings.APP_NAME,
         "version": settings.APP_VERSION,
         "environment": settings.APP_ENV,
+        "active_llm_provider": LLMFactory.get_active_provider_name(),
         "uptime_seconds": uptime_seconds,
         "slos": {
             "api_latency_p95_ms": "< 25 ms",

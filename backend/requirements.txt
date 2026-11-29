@@ -12,6 +12,8 @@ pydantic-settings>=2.2.0
 # LangGraph & LangChain Orchestration
 langgraph>=1.2.0
 langchain-core>=1.8.0
+langchain-groq>=1.2.0
+groq>=1.7.0
 
 # Real-Time WebSocket & Event Bus
 python-socketio>=5.11.0

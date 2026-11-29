@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # AI Model Providers & Keys
+    GROQ_API_KEY: str = Field(default="", description="Groq API Key (Free, fast LPU inference)")
+    GROQ_MODEL: str = "llama-3.3-70b-versatile"
     GEMINI_API_KEY: str = Field(default="", description="Google Gemini API Key")
     GEMINI_MODEL: str = "gemini-1.5-pro-latest"
     OPENAI_API_KEY: str = Field(default="", description="OpenAI API Key")
