@@ -1,251 +1,391 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
-import { motion } from "framer-motion";
+import React, { useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ArrowUpRight, Cpu, Globe, ShieldCheck, Terminal } from "lucide-react";
+import { useGSAP } from "@gsap/react";
+import {
+  ArrowUpRight,
+  Cpu,
+  GitBranch,
+  Globe,
+  Terminal,
+  CheckCircle2,
+  ShieldAlert,
+  Gauge,
+  Sparkles,
+} from "lucide-react";
 
-gsap.registerPlugin(ScrollTrigger);
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger, useGSAP);
+}
 
-interface AgentCardSpec {
+interface AgentStepSpec {
   step: string;
+  id: string;
   name: string;
-  role: string;
+  badge: string;
+  title: string;
+  description: string;
   avatar: string;
-  glow: string;
-  badgeColor: string;
-  icon: React.ElementType;
+  isHeroTarget?: boolean;
+  accentGradient: string;
+  labelColor: string;
+  dotColor: string;
   mode: "dark" | "light";
   terminalTitle: string;
   metrics: { label: string; value: string; accent?: string }[];
   progress: number;
-  progressColor: string;
-  footerLabel: string;
+  barGradient: string;
 }
 
-const AGENT_CARDS: AgentCardSpec[] = [
+const ALL_AGENTS: AgentStepSpec[] = [
   {
     step: "01",
-    name: "Agent Supervisor",
-    role: "CHIEF OF STAFF",
-    avatar: "/agents/agent-supervisor.jpg",
-    glow: "radial-gradient(circle, rgba(167,139,250,0.55) 0%, rgba(216,203,235,0) 70%)",
-    badgeColor: "text-violet-700 bg-violet-100/80 border-violet-200",
-    icon: Cpu,
+    id: "supervisor",
+    name: "Chief of Staff",
+    badge: "Agent Supervisor",
+    title: "Goal Intake & Swarm Routing",
+    description: "Decomposes executive intents into verifiable state transitions and orchestrates the 7-agent swarm.",
+    avatar: "/robot.png",
+    isHeroTarget: true,
+    accentGradient: "from-purple-400 to-violet-500",
+    labelColor: "text-purple-700",
+    dotColor: "bg-purple-500",
     mode: "dark",
-    terminalTitle: ">_ langgraph_supervisor",
+    terminalTitle: ">_ chief_of_staff_init",
     metrics: [
-      { label: "dag_decomposition...", value: "5 nodes" },
-      { label: "groq_lpu_throughput", value: "380 tok/s", accent: "text-violet-300" },
+      { label: "active_state_graph", value: "LangGraph" },
+      { label: "groq_inference", value: "380 tok/s", accent: "text-purple-300" },
     ],
-    progress: 92,
-    progressColor: "bg-violet-400",
-    footerLabel: "AUTONOMOUS AGENT · STEP 01",
+    progress: 94,
+    barGradient: "from-purple-500 to-indigo-500",
   },
   {
     step: "02",
-    name: "Agent Researcher",
-    role: "TAVILY + RAG",
-    avatar: "/agents/agent-researcher.jpg",
-    glow: "radial-gradient(circle, rgba(96,165,250,0.5) 0%, rgba(216,203,235,0) 70%)",
-    badgeColor: "text-sky-700 bg-sky-100/80 border-sky-200",
-    icon: Globe,
+    id: "planner",
+    name: "Planner Agent",
+    badge: "Agent Planner",
+    title: "Dependency DAG Synthesis",
+    description: "Constructs an acyclic task graph across 5 operational modes with deterministic checkpointing.",
+    avatar: "/agents/agent-supervisor.jpg",
+    accentGradient: "from-blue-400 to-indigo-500",
+    labelColor: "text-blue-700",
+    dotColor: "bg-blue-500",
     mode: "light",
-    terminalTitle: "KNOWLEDGE MATRIX",
+    terminalTitle: "DAG PLAN MATRIX",
     metrics: [
-      { label: "Vector Store", value: "pgvector HNSW" },
-      { label: "Live Citations", value: "Tavily API" },
-      { label: "Grounding Score", value: "98%", accent: "text-sky-600 font-bold" },
+      { label: "Operational Mode", value: "Multi-Modal" },
+      { label: "Execution Steps", value: "5 Atomic Nodes" },
+      { label: "Outbox Sync", value: "Committed", accent: "text-blue-600 font-bold" },
     ],
     progress: 98,
-    progressColor: "bg-sky-500",
-    footerLabel: "AUTONOMOUS AGENT · STEP 02",
+    barGradient: "from-blue-500 to-indigo-500",
   },
   {
     step: "03",
-    name: "Agent Worker",
-    role: "COW SHADOW",
-    avatar: "/agents/agent-worker.svg",
-    glow: "radial-gradient(circle, rgba(52,211,153,0.48) 0%, rgba(216,203,235,0) 70%)",
-    badgeColor: "text-emerald-700 bg-emerald-100/80 border-emerald-200",
-    icon: Terminal,
+    id: "researcher",
+    name: "Research Agent",
+    badge: "Agent Researcher",
+    title: "Live Tavily & pgvector RAG",
+    description: "Retrieves grounded citations from live web search and HNSW cosine similarity memory.",
+    avatar: "/agents/agent-researcher.jpg",
+    accentGradient: "from-cyan-400 to-sky-500",
+    labelColor: "text-sky-700",
+    dotColor: "bg-sky-500",
     mode: "dark",
-    terminalTitle: ">_ shadow_workspace",
+    terminalTitle: ">_ tavily_live_search",
     metrics: [
-      { label: "playwright_browser", value: "isolated", accent: "text-emerald-300" },
-      { label: "cow_diff_staged", value: "atomic", accent: "text-emerald-400" },
+      { label: "verified_citations", value: "4 sources ↑" },
+      { label: "hnsw_similarity", value: "0.96 cosine", accent: "text-cyan-300" },
     ],
-    progress: 86,
-    progressColor: "bg-emerald-400",
-    footerLabel: "AUTONOMOUS AGENT · STEP 03",
+    progress: 96,
+    barGradient: "from-cyan-400 to-sky-500",
   },
   {
     step: "04",
-    name: "Agent Shield",
-    role: "RISK + AST",
-    avatar: "/agents/agent-security.svg",
-    glow: "radial-gradient(circle, rgba(251,146,60,0.5) 0%, rgba(216,203,235,0) 70%)",
-    badgeColor: "text-amber-700 bg-amber-100/80 border-amber-200",
-    icon: ShieldCheck,
+    id: "worker",
+    name: "Worker Agent",
+    badge: "Agent Worker",
+    title: "Shadow Workspace & Browser",
+    description: "Stages code/file edits in a Copy-on-Write overlay and runs headless Playwright browser automation.",
+    avatar: "/agents/agent-worker.jpg",
+    accentGradient: "from-emerald-400 to-teal-500",
+    labelColor: "text-emerald-700",
+    dotColor: "bg-emerald-500",
     mode: "light",
-    terminalTitle: "CANARY & RISK GATE",
+    terminalTitle: "COW SHADOW SANDBOX",
     metrics: [
-      { label: "5-Factor Risk", value: "18.4 / 100 (LOW)" },
-      { label: "Prompt Shield", value: "0 Injections", accent: "text-amber-600 font-bold" },
+      { label: "Overlay Diff", value: "Staged Atomic" },
+      { label: "Playwright", value: "Isolated Profile" },
+      { label: "Idempotency Key", value: "SHA-256 Verified", accent: "text-emerald-600 font-bold" },
+    ],
+    progress: 90,
+    barGradient: "from-emerald-500 to-teal-400",
+  },
+  {
+    step: "05",
+    id: "validator",
+    name: "Validator Agent",
+    badge: "Agent Validator",
+    title: "Self-Reflection & Evals",
+    description: "Grades reasoning accuracy, tool grounding, and hallucination resistance before human review.",
+    avatar: "/agents/agent-validator.jpg",
+    accentGradient: "from-pink-400 to-rose-500",
+    labelColor: "text-pink-700",
+    dotColor: "bg-pink-500",
+    mode: "dark",
+    terminalTitle: ">_ eval_scorecard",
+    metrics: [
+      { label: "reasoning_score", value: "9.8 / 10" },
+      { label: "eval_verdict", value: "PASS · A+", accent: "text-pink-300" },
+    ],
+    progress: 99,
+    barGradient: "from-pink-500 to-rose-400",
+  },
+  {
+    step: "06",
+    id: "security",
+    name: "Security Shield",
+    badge: "Agent Shield",
+    title: "Canary & Entropy Defense",
+    description: "Scans scraped content for indirect prompt injections, credential leaks, and high-entropy payloads.",
+    avatar: "/agents/agent-security.jpg",
+    accentGradient: "from-amber-400 to-orange-500",
+    labelColor: "text-amber-700",
+    dotColor: "bg-amber-500",
+    mode: "light",
+    terminalTitle: "UNTRUSTED SHIELD",
+    metrics: [
+      { label: "Canary Token", value: "0 Leaks" },
+      { label: "Shannon Entropy", value: "3.14 Normal" },
+      { label: "Egress Proxy", value: "Allow-Listed", accent: "text-amber-600 font-bold" },
     ],
     progress: 100,
-    progressColor: "bg-amber-500",
-    footerLabel: "AUTONOMOUS AGENT · STEP 04",
+    barGradient: "from-amber-500 to-orange-500",
+  },
+  {
+    step: "07",
+    id: "risk",
+    name: "Predictive Risk",
+    badge: "Risk & AST Engine",
+    title: "5-Factor Gate & Gestures",
+    description: "Scores risk across 5 weighted dimensions and gates critical actions behind MediaPipe gesture approval.",
+    avatar: "/agents/agent-risk.jpg",
+    accentGradient: "from-violet-500 to-purple-600",
+    labelColor: "text-violet-700",
+    dotColor: "bg-violet-500",
+    mode: "dark",
+    terminalTitle: ">_ pre_risk_gateway",
+    metrics: [
+      { label: "ast_parser_status", value: "ALLOWED" },
+      { label: "hitl_gesture_gate", value: "THUMBS_UP 1.5s", accent: "text-violet-300" },
+    ],
+    progress: 100,
+    barGradient: "from-violet-500 to-purple-500",
   },
 ];
 
-export const AgentSwarmShowcase: React.FC = () => {
-  const containerRef = useRef<HTMLDivElement>(null);
+const ICONS: Record<string, React.ElementType> = {
+  supervisor: Cpu,
+  planner: GitBranch,
+  researcher: Globe,
+  worker: Terminal,
+  validator: CheckCircle2,
+  security: ShieldAlert,
+  risk: Gauge,
+};
 
-  useEffect(() => {
-    const ctx = gsap.context(() => {
-      gsap.from(".agent-showcase-card", {
-        y: 50,
-        opacity: 0,
-        duration: 0.85,
-        stagger: 0.14,
-        ease: "power3.out",
+export const AgentSwarmShowcase: React.FC = () => {
+  const sectionRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+
+  useGSAP(
+    () => {
+      if (!sectionRef.current || !trackRef.current) return;
+
+      const track = trackRef.current;
+      const getScrollAmount = () => Math.max(0, track.scrollWidth - window.innerWidth + 120);
+
+      gsap.to(track, {
+        x: () => -getScrollAmount(),
+        ease: "none",
         scrollTrigger: {
-          trigger: containerRef.current,
-          start: "top 80%",
+          trigger: sectionRef.current,
+          pin: true,
+          scrub: 1,
+          start: "top top",
+          end: () => `+=${Math.max(600, getScrollAmount())}`,
+          invalidateOnRefresh: true,
         },
       });
-    }, containerRef);
-    return () => ctx.revert();
-  }, []);
+    },
+    { scope: sectionRef }
+  );
 
   return (
     <section
       id="agent-swarm"
-      ref={containerRef}
-      className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-20"
+      ref={sectionRef}
+      className="relative w-full min-h-screen bg-[#F5F2FA] py-14 flex flex-col justify-between overflow-hidden"
     >
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-14">
+      {/* Section Header */}
+      <div className="w-full max-w-7xl mx-auto px-6 mb-4 flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4">
         <div>
-          <span className="tag-pill inline-block px-3.5 py-1 rounded-full text-xs font-mono font-semibold text-[#585066] mb-3">
-            MULTI-AGENT SWARM TOPOLOGY
-          </span>
-          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#1C1921]">
-            Specialized Agents. Zero Black-Box Risk.
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-200/80 text-purple-900 text-xs font-semibold mb-2">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>HOW IT WORKS · 7 AUTONOMOUS AGENTS</span>
+          </div>
+          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-light text-[#1C1921] tracking-tight">
+            Human-Governed <span className="font-semibold">AI Swarm Pipeline</span>
           </h2>
         </div>
-        <p className="text-sm text-[#585066] max-w-md">
-          Every autonomous step is decomposed across specialized agents, staged in a
-          Copy-on-Write Shadow Workspace, and gated by deterministic 5-factor risk scoring.
+        <p className="text-xs sm:text-sm text-[#585066] max-w-sm">
+          Scroll down to glide horizontally through all 7 specialized agents—from
+          goal intake and research to Shadow Workspace execution and Risk Governance.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 pt-12">
-        {AGENT_CARDS.map((agent, index) => {
-          const Icon = agent.icon;
-          return (
-            <motion.div
-              key={agent.step}
-              whileHover={{ y: -8, scale: 1.015 }}
-              transition={{ type: "spring", stiffness: 280, damping: 22 }}
-              className="agent-showcase-card relative glass-card rounded-[26px] p-5 pt-24 flex flex-col justify-between"
-            >
-              {/* Aura Glow */}
-              <div
-                className="absolute -top-16 left-1/2 -translate-x-1/2 w-48 h-48 pointer-events-none"
-                style={{ background: agent.glow }}
-              />
+      {/* Horizontal Scroll Track */}
+      <div className="w-full overflow-x-hidden overflow-y-visible flex-1 flex items-end">
+        <div
+          ref={trackRef}
+          className="flex items-end gap-7 px-6 sm:px-16 w-max pb-10 pt-28"
+        >
+          {ALL_AGENTS.map((agent) => {
+            const Icon = ICONS[agent.id] || Cpu;
+            const isFirst = agent.isHeroTarget;
 
-              {/* Floating Robot Avatar */}
+            return (
               <div
-                id={index === 0 ? "card1-image-slot" : undefined}
-                className="absolute -top-14 left-1/2 -translate-x-1/2 w-32 h-32 rounded-2xl overflow-hidden shadow-lg border border-white/80 bg-white"
+                key={agent.step}
+                className="w-[330px] shrink-0 rounded-[28px] border border-white/80 bg-white/80 backdrop-blur-xl shadow-xl flex flex-col overflow-visible relative group hover:border-purple-300 hover:shadow-purple-200/40 hover:shadow-2xl transition-all duration-500"
+                style={{ paddingTop: "88px" }}
               >
-                <img
-                  id={index === 0 ? "card1-robot-img" : undefined}
-                  src={agent.avatar}
-                  alt={agent.name}
-                  className="w-full h-full object-cover object-top"
-                />
-              </div>
-
-              <div>
-                {/* Header Row */}
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-[#1C1921] text-white font-mono text-[11px] font-bold flex items-center justify-center">
-                      {agent.step}
-                    </span>
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1.5 ${agent.badgeColor}`}
-                    >
-                      <Icon className="w-3 h-3" />
-                      {agent.name}
-                    </span>
-                  </div>
-                  <div className="w-7 h-7 rounded-full border border-[#1C1921]/15 flex items-center justify-center text-[#585066]">
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-
-                {/* Inner Telemetry Box */}
-                {agent.mode === "dark" ? (
-                  <div className="bg-[#0F0C18] text-white rounded-2xl p-4 font-mono text-xs space-y-2.5 shadow-inner">
-                    <div className="text-violet-300/90 font-semibold">
-                      {agent.terminalTitle}
+                {/* Card 1 Hero Landing Slot */}
+                {isFirst ? (
+                  <div
+                    id="card1-image-slot"
+                    className="absolute left-0 right-0 flex justify-center"
+                    style={{ top: "-76px", zIndex: 20, height: "176px" }}
+                  >
+                    <div className="absolute flex items-center justify-center w-40 h-40">
+                      <div className="absolute w-32 h-32 rounded-full border-2 border-dashed border-purple-400/50 animate-spin" style={{ animationDuration: "18s" }} />
+                      <div className="absolute w-24 h-24 rounded-full bg-purple-300/30 blur-xl animate-pulse" />
                     </div>
-                    {agent.metrics.map((m) => (
-                      <div
-                        key={m.label}
-                        className="flex items-center justify-between text-[11px]"
-                      >
-                        <span className="text-slate-400">{m.label}</span>
-                        <span className={m.accent || "text-white font-semibold"}>
-                          {m.value}
-                        </span>
-                      </div>
-                    ))}
-                    <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden pt-0">
-                      <div
-                        className={`h-full rounded-full ${agent.progressColor}`}
-                        style={{ width: `${agent.progress}%` }}
+                    <div className="relative">
+                      <div className={`absolute inset-0 rounded-full blur-2xl opacity-45 bg-gradient-to-b ${agent.accentGradient} scale-75 translate-y-4`} />
+                      <img
+                        id="card1-robot-img"
+                        src={agent.avatar}
+                        alt={agent.name}
+                        style={{ opacity: 0 }}
+                        className="h-44 w-auto object-contain drop-shadow-[0_12px_32px_rgba(80,40,120,0.30)] group-hover:-translate-y-2 group-hover:scale-105 transition-all duration-500 relative z-10"
                       />
                     </div>
                   </div>
                 ) : (
-                  <div className="bg-white/90 border border-[#C7B5E2]/40 rounded-2xl p-4 font-mono text-xs space-y-2">
-                    <div className="text-[10px] tracking-wider uppercase text-[#585066] font-bold">
-                      {agent.terminalTitle}
-                    </div>
-                    {agent.metrics.map((m) => (
-                      <div
-                        key={m.label}
-                        className="flex items-center justify-between text-[11px]"
-                      >
-                        <span className="text-[#585066]">{m.label}</span>
-                        <span className={m.accent || "text-[#1C1921] font-semibold"}>
-                          {m.value}
-                        </span>
+                  <div
+                    className="absolute left-0 right-0 flex justify-center"
+                    style={{ top: "-72px", zIndex: 20 }}
+                  >
+                    <div className="relative">
+                      <div className={`absolute inset-0 rounded-full blur-2xl opacity-45 bg-gradient-to-b ${agent.accentGradient} scale-90 translate-y-3`} />
+                      <div className="w-36 h-36 rounded-3xl overflow-hidden border-2 border-white shadow-[0_14px_34px_rgba(80,40,120,0.22)] bg-white relative z-10 group-hover:-translate-y-2 group-hover:scale-105 transition-all duration-500">
+                        <img
+                          src={agent.avatar}
+                          alt={agent.name}
+                          className="w-full h-full object-cover object-top"
+                        />
                       </div>
-                    ))}
-                    <div className="w-full h-1.5 bg-[#EBE4F7] rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${agent.progressColor}`}
-                        style={{ width: `${agent.progress}%` }}
-                      />
                     </div>
                   </div>
                 )}
-              </div>
 
-              <div className="mt-4 pt-2 flex items-center justify-between font-mono text-[10px] tracking-wider text-[#585066]">
-                <span>{agent.footerLabel}</span>
-                <span className="font-bold text-[#1C1921]">{agent.role}</span>
+                {/* Card Body */}
+                <div className="flex flex-col gap-4 p-5 pb-6">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="w-7 h-7 rounded-full bg-[#1C1921] text-white text-[10px] font-bold font-mono flex items-center justify-center shrink-0">
+                        {agent.step}
+                      </span>
+                      <div
+                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-50 border border-slate-100 text-[10px] font-semibold ${agent.labelColor}`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{agent.badge}</span>
+                      </div>
+                    </div>
+                    <div className="w-7 h-7 rounded-full border border-slate-200 flex items-center justify-center hover:bg-[#1C1921] hover:text-white transition-all cursor-pointer">
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+
+                  {/* Inner Telemetry Block */}
+                  {agent.mode === "dark" ? (
+                    <div className="bg-[#0F0C18] rounded-xl p-3.5 border border-white/10 font-mono text-[10px] flex flex-col gap-1.5">
+                      <div className="text-purple-300 font-bold">{agent.terminalTitle}</div>
+                      {agent.metrics.map((m) => (
+                        <div key={m.label} className="flex items-center justify-between">
+                          <span className="text-white/50">{m.label}</span>
+                          <span className={m.accent || "text-white font-bold"}>{m.value}</span>
+                        </div>
+                      ))}
+                      <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden mt-1">
+                        <div
+                          className={`h-full rounded-full bg-gradient-to-r ${agent.barGradient}`}
+                          style={{ width: `${agent.progress}%` }}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="bg-white rounded-xl p-3.5 border border-[#C7B5E2]/40 shadow-xs font-mono text-[10px] flex flex-col gap-1.5">
+                      <div className="text-[#585066] font-bold uppercase tracking-wider text-[8px]">
+                        {agent.terminalTitle}
+                      </div>
+                      {agent.metrics.map((m) => (
+                        <div key={m.label} className="flex justify-between">
+                          <span className="text-[#585066]">{m.label}</span>
+                          <span className={m.accent || "text-[#1C1921] font-bold"}>
+                            {m.value}
+                          </span>
+                        </div>
+                      ))}
+                      <div className="h-1.5 w-full rounded-full bg-[#EBE4F7] overflow-hidden mt-1">
+                        <div
+                          className={`h-full rounded-full bg-gradient-to-r ${agent.barGradient}`}
+                          style={{ width: `${agent.progress}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Step Title & Description */}
+                  <div className="flex flex-col gap-1">
+                    <span
+                      className={`text-[9px] font-black uppercase tracking-[0.18em] font-mono ${agent.labelColor} opacity-80`}
+                    >
+                      Autonomous Agent · Step {agent.step}
+                    </span>
+                    <h3 className="text-lg font-bold text-[#1C1921] tracking-tight leading-snug">
+                      {agent.title}
+                    </h3>
+                    <p className="text-[11px] text-[#585066] leading-relaxed">
+                      {agent.description}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1.5 border-t border-slate-100">
+                    <span className={`w-1.5 h-1.5 rounded-full ${agent.dotColor} animate-pulse`} />
+                    <span className="text-[9px] font-semibold text-[#585066] uppercase tracking-wider font-mono">
+                      Agent Active
+                    </span>
+                  </div>
+                </div>
               </div>
-            </motion.div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </section>
   );
