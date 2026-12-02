@@ -4,7 +4,7 @@ import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { Server as SocketIOServer } from "socket.io";
-import { Queue } from "bullmq";
+import { Queue, Worker, Job } from "bullmq";
 import IORedis from "ioredis";
 import { createProxyMiddleware } from "http-proxy-middleware";
 
@@ -46,6 +46,41 @@ const redisConnection = new IORedis(REDIS_URL, {
 
 const workflowQueue = new Queue("orrery-workflows", {
   connection: redisConnection as any,
+});
+
+// BullMQ Worker: Dispatches queued workflow jobs to Python Multi-Agent Engine
+const workflowWorker = new Worker(
+  "orrery-workflows",
+  async (job: Job) => {
+    const { workflow_id } = job.data || {};
+    if (!workflow_id) {
+      throw new Error("Missing workflow_id in BullMQ job payload");
+    }
+    const resp = await fetch(`${PYTHON_API_URL}/api/v1/workflows/${workflow_id}/run-react`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+    });
+    if (!resp.ok) {
+      throw new Error(`Python engine returned HTTP ${resp.status}`);
+    }
+    const result = await resp.json();
+    io.to(`workflow:${workflow_id}`).emit("workflow.completed", result);
+    return result;
+  },
+  { connection: redisConnection as any, concurrency: 4 }
+);
+
+workflowWorker.on("failed", (job, err) => {
+  console.error(`[BullMQ Worker] Job ${job?.id} failed:`, err.message);
+});
+
+app.get("/control/queue/metrics", async (_req: Request, res: Response) => {
+  try {
+    const counts = await workflowQueue.getJobCounts("waiting", "active", "completed", "failed");
+    res.json({ queue: "orrery-workflows", counts });
+  } catch (err: any) {
+    res.status(503).json({ error: err?.message || "Redis unavailable" });
+  }
 });
 
 app.get("/health", (_req: Request, res: Response) => {

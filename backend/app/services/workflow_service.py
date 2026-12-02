@@ -5,7 +5,7 @@ Persists workflows, tasks, actions, and approvals atomically to PostgreSQL/SQLit
 """
 
 from typing import Dict, Any, List, Optional
-from app.database.models import Workflow, Task
+from app.database.models import Workflow, Task, OutboxEvent
 from app.repositories.uow import UnitOfWork
 
 
@@ -28,6 +28,13 @@ class WorkflowPersistenceService:
                 budget_limit_usd=budget_limit_usd,
             )
             await uow.workflows.add(wf)
+            await uow.outbox.add(
+                OutboxEvent(
+                    workflow_id=workflow_id,
+                    event_type="workflow.created",
+                    payload={"workflow_id": workflow_id, "mode": mode, "goal": goal},
+                )
+            )
             return wf
 
     @staticmethod
@@ -43,6 +50,13 @@ class WorkflowPersistenceService:
             wf.status = status
             if checkpoint_state is not None:
                 wf.checkpoint_state = checkpoint_state
+            await uow.outbox.add(
+                OutboxEvent(
+                    workflow_id=workflow_id,
+                    event_type=f"workflow.{status}",
+                    payload={"workflow_id": workflow_id, "status": status},
+                )
+            )
             return wf
 
     @staticmethod

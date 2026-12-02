@@ -15,6 +15,7 @@ from app.database.session import init_db
 from app.observability.metrics import ObservabilityMiddleware, metrics_response
 from app.core.rate_limiter import TokenBucketRateLimiter
 from app.workers.queue import task_queue
+from app.workers.outbox_relay import outbox_relay
 from app.api.auth import router as auth_router
 from app.api.workflows import router as workflows_router
 from app.api.approvals import router as approvals_router
@@ -29,10 +30,12 @@ async def lifespan(app: FastAPI):
     try:
         await init_db()
         await task_queue.start()
+        await outbox_relay.start()
     except Exception:
         pass
     yield
     # Shutdown logic
+    await outbox_relay.stop()
     await task_queue.stop()
 
 

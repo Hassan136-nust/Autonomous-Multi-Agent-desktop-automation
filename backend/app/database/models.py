@@ -126,3 +126,30 @@ class Approval(Base):
     decided_at = Column(DateTime, nullable=True)
 
     action = relationship("Action", back_populates="approval")
+
+
+class AuditLedgerEntry(Base):
+    """Persistent SHA-256 hash-chained audit ledger table (Section 4.1 #8)."""
+    __tablename__ = "audit_ledger"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    workflow_id = Column(String(36), ForeignKey("workflows.id", ondelete="CASCADE"), nullable=False, index=True)
+    event_type = Column(String(100), nullable=False)
+    actor = Column(String(100), nullable=False)
+    payload = Column(JSON, nullable=False)
+    prev_hash = Column(String(64), nullable=False)
+    hash = Column(String(64), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class OutboxEvent(Base):
+    """Transactional Outbox table ensuring zero lost Socket.IO / Redis Stream events."""
+    __tablename__ = "outbox_events"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    workflow_id = Column(String(36), nullable=False, index=True)
+    event_type = Column(String(100), nullable=False)
+    payload = Column(JSON, nullable=False)
+    status = Column(String(32), default="pending", index=True)  # pending, published, failed
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    published_at = Column(DateTime, nullable=True)

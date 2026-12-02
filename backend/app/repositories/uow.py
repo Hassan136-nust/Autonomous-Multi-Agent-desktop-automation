@@ -11,6 +11,8 @@ from app.repositories.workflow_repo import (
     TaskRepository,
     ActionRepository,
     ApprovalRepository,
+    OutboxRepository,
+    AuditLedgerRepository,
 )
 
 
@@ -30,6 +32,8 @@ class UnitOfWork:
         self.tasks = TaskRepository(self.session)
         self.actions = ActionRepository(self.session)
         self.approvals = ApprovalRepository(self.session)
+        self.outbox = OutboxRepository(self.session)
+        self.audit = AuditLedgerRepository(self.session)
         return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb) -> None:

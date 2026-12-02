@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app.database.models import Workflow, Task, Action, Approval
+from app.database.models import Workflow, Task, Action, Approval, OutboxEvent, AuditLedgerEntry
 from app.repositories.base import BaseRepository
 
 
@@ -49,3 +49,23 @@ class ActionRepository(BaseRepository[Action]):
 class ApprovalRepository(BaseRepository[Approval]):
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(session, Approval)
+
+
+class OutboxRepository(BaseRepository[OutboxEvent]):
+    def __init__(self, session: AsyncSession) -> None:
+        super().__init__(session, OutboxEvent)
+
+    async def list_pending(self, limit: int = 50) -> List[OutboxEvent]:
+        stmt = (
+            select(OutboxEvent)
+            .where(OutboxEvent.status == "pending")
+            .order_by(OutboxEvent.created_at.asc())
+            .limit(limit)
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
+
+class AuditLedgerRepository(BaseRepository[AuditLedgerEntry]):
+    def __init__(self, session: AsyncSession) -> None:
+        super().__init__(session, AuditLedgerEntry)
