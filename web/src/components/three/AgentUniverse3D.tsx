@@ -401,9 +401,9 @@ export const AgentUniverse3D: React.FC<AgentUniverse3DProps> = ({
           </span>
         </div>
         <div className="text-[11px] text-[#585066]">{selectedAgent.role}</div>
-        <div className="mt-2 pt-2 border-t border-[#C7B5E2]/40 font-mono text-[10px] text-[#1C1921] flex items-center justify-between">
+        <div className="mt-2 pt-2 border-t border-[#C7B5E2]/40 font-mono text-[10px] text-[#1C1921] flex items-center justify-between gap-3">
           <span>{selectedAgent.status}</span>
-          <span className="text-violet-700 font-semibold">Click orb to inspect</span>
+          <span className="text-violet-700 font-semibold shrink-0">Click orb to inspect</span>
         </div>
       </div>
 

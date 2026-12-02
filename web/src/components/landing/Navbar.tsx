@@ -5,10 +5,10 @@ import Link from "next/link";
 import { ArrowUpRight, LayoutDashboard } from "lucide-react";
 
 const navItems = [
-  { id: "home", label: "Home", href: "#hero-section" },
+  { id: "home", label: "Home", href: "#hero-section-root" },
   { id: "agents", label: "Agent Swarm", href: "#agent-swarm" },
-  { id: "universe", label: "3D Universe", href: "#universe-3d" },
-  { id: "architecture", label: "Architecture", href: "#architecture" },
+  { id: "capabilities", label: "Workbench", href: "#capabilities" },
+  { id: "state-machine", label: "State Machine", href: "#state-machine" },
 ];
 
 export const Navbar: React.FC = () => {
