@@ -88,7 +88,7 @@ export const HeroSection: React.FC = () => {
                 AUTONOMOUS DESKTOP INTELLIGENCE
               </div>
               <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-[#1C1921] leading-[1.08]">
-                Autonomous Desktop Ops, Governed by You.
+                Intelligence That Acts. Control That Stays Yours.
               </h1>
               <p className="text-sm text-[#585066] mt-3 leading-relaxed">
                 An intelligent multi-agent team that plans, verifies, and executes
