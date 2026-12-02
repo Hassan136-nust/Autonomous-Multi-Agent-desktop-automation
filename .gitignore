@@ -4,6 +4,13 @@ backend/venv/
 ENV/
 env/
 
+# Node / Next.js
+node_modules/
+web/node_modules/
+web/.next/
+control-plane/node_modules/
+control-plane/dist/
+
 # Python Cache & Bytecode
 __pycache__/
 *.py[cod]
