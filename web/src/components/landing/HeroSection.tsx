@@ -25,21 +25,28 @@ export const HeroSection: React.FC = () => {
       <div className="relative w-full max-w-7xl mx-auto bg-[#D8CBEB] rounded-[36px] overflow-hidden shadow-2xl border border-white/60 flex flex-col justify-between min-h-[720px]">
         <Navbar />
 
-        {/* Centerpiece Robot Visual */}
+        {/* Centerpiece Robot Visual (Positioned Left-Center matching HUNTR) */}
         <motion.div
           initial={{ opacity: 0, scale: 0.94, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
-          className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
+          className="absolute inset-0 flex items-center justify-center pointer-events-none z-10 overflow-hidden"
         >
+          {/* Ambient glow behind left-positioned robot */}
+          <div className="absolute w-[420px] h-[420px] rounded-full bg-purple-300/45 blur-3xl -z-10 animate-pulse -translate-x-20 md:-translate-x-32 lg:-translate-x-44" />
+
           <motion.img
             id="hero-robot-img"
             src="/robot.png"
             alt="HUNTR Autonomous Supervisor"
             animate={{ y: [0, -10, 0] }}
             transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
-            className="h-[520px] sm:h-[620px] object-contain opacity-95 drop-shadow-[0_24px_48px_rgba(95,75,138,0.22)]"
+            className="h-[540px] sm:h-[660px] object-contain opacity-95 drop-shadow-[0_24px_48px_rgba(95,75,138,0.25)] -translate-x-20 md:-translate-x-32 lg:-translate-x-44"
           />
+
+          {/* Floating subtle glass ring overlay details */}
+          <div className="absolute top-1/6 left-[48%] w-40 h-40 rounded-full border border-white/60 bg-white/10 backdrop-blur-xs pointer-events-none hidden md:block" />
+          <div className="absolute bottom-1/3 right-1/4 w-32 h-32 rounded-full border border-purple-200/70 bg-purple-100/15 backdrop-blur-xs pointer-events-none hidden md:block" />
         </motion.div>
 
         {/* Main Content Overlay */}
