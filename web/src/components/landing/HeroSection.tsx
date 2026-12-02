@@ -18,7 +18,7 @@ const CAPABILITY_TAGS = [
 export const HeroSection: React.FC = () => {
   return (
     <section
-      id="hero-section"
+      id="hero-section-root"
       className="w-full min-h-screen bg-[#F5F2FA] p-3 sm:p-6 flex flex-col justify-between"
     >
       {/* Main Soft Lavender Hero Container */}
@@ -33,6 +33,7 @@ export const HeroSection: React.FC = () => {
           className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
         >
           <motion.img
+            id="hero-robot-img"
             src="/robot.png"
             alt="HUNTR Autonomous Supervisor"
             animate={{ y: [0, -10, 0] }}

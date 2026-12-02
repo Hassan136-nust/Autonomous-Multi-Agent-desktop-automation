@@ -47,7 +47,7 @@ const AGENT_CARDS: AgentCardSpec[] = [
     step: "02",
     name: "Agent Researcher",
     role: "TAVILY + RAG",
-    avatar: "/agents/agent-researcher.png",
+    avatar: "/agents/agent-researcher.jpg",
     glow: "radial-gradient(circle, rgba(96,165,250,0.5) 0%, rgba(216,203,235,0) 70%)",
     badgeColor: "text-sky-700 bg-sky-100/80 border-sky-200",
     icon: Globe,
@@ -66,7 +66,7 @@ const AGENT_CARDS: AgentCardSpec[] = [
     step: "03",
     name: "Agent Worker",
     role: "COW SHADOW",
-    avatar: "/agents/agent-worker.png",
+    avatar: "/agents/agent-worker.svg",
     glow: "radial-gradient(circle, rgba(52,211,153,0.48) 0%, rgba(216,203,235,0) 70%)",
     badgeColor: "text-emerald-700 bg-emerald-100/80 border-emerald-200",
     icon: Terminal,
@@ -84,7 +84,7 @@ const AGENT_CARDS: AgentCardSpec[] = [
     step: "04",
     name: "Agent Shield",
     role: "RISK + AST",
-    avatar: "/agents/agent-security.png",
+    avatar: "/agents/agent-security.svg",
     glow: "radial-gradient(circle, rgba(251,146,60,0.5) 0%, rgba(216,203,235,0) 70%)",
     badgeColor: "text-amber-700 bg-amber-100/80 border-amber-200",
     icon: ShieldCheck,
@@ -142,7 +142,7 @@ export const AgentSwarmShowcase: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 pt-12">
-        {AGENT_CARDS.map((agent) => {
+        {AGENT_CARDS.map((agent, index) => {
           const Icon = agent.icon;
           return (
             <motion.div
@@ -158,8 +158,12 @@ export const AgentSwarmShowcase: React.FC = () => {
               />
 
               {/* Floating Robot Avatar */}
-              <div className="absolute -top-14 left-1/2 -translate-x-1/2 w-32 h-32 rounded-2xl overflow-hidden shadow-lg border border-white/80 bg-white">
+              <div
+                id={index === 0 ? "card1-image-slot" : undefined}
+                className="absolute -top-14 left-1/2 -translate-x-1/2 w-32 h-32 rounded-2xl overflow-hidden shadow-lg border border-white/80 bg-white"
+              >
                 <img
+                  id={index === 0 ? "card1-robot-img" : undefined}
                   src={agent.avatar}
                   alt={agent.name}
                   className="w-full h-full object-cover object-top"
