@@ -1,17 +1,14 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
-  CheckCircle2,
+  ArrowLeftRight,
   GitBranch,
-  Hand,
-  Play,
   RotateCcw,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
@@ -20,485 +17,456 @@ if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger, useGSAP);
 }
 
-interface StateNode {
-  stage: number;
+interface StateNodeSpec {
   id: string;
-  name: string;
-  role: string;
+  label: string;
+  sub: string;
   avatar: string;
-  badgeColor: string;
-  ringColor: string;
-  safeMsg: string;
-  riskyMsg: string;
-  envelope: string;
+  x: number; // percentage on 900x520 SVG/canvas space
+  y: number;
+  accent: string;
 }
 
-const STATE_NODES: Record<string, StateNode> = {
+interface TransitionSpec {
+  id: string;
+  step: string;
+  from: string;
+  to: string;
+  title: string;
+  forwardPayload: string;
+  returnPayload: string;
+  statusTag: string;
+  color: string;
+}
+
+const NODES: Record<string, StateNodeSpec> = {
   supervisor: {
-    stage: 0,
     id: "supervisor",
-    name: "01 · Supervisor",
-    role: "Chief of Staff",
+    label: "Chief of Staff",
+    sub: "SUPERVISOR STATE",
     avatar: "/robot.png",
-    badgeColor: "text-purple-800 bg-purple-100",
-    ringColor: "#7C3AED",
-    safeMsg: "Routing executive goal -> Planner",
-    riskyMsg: "Routing production ops -> Planner",
-    envelope: "AgentMessageEnvelope(sender='SUPERVISOR', type='GOAL_INTAKE', confidence=0.98)",
+    x: 450,
+    y: 260,
+    accent: "#7C3AED",
   },
   planner: {
-    stage: 1,
     id: "planner",
-    name: "02 · Planner",
-    role: "LangGraph DAG",
+    label: "Planner Agent",
+    sub: "DAG DECOMPOSER",
     avatar: "/agents/agent-supervisor.jpg",
-    badgeColor: "text-indigo-800 bg-indigo-100",
-    ringColor: "#6366F1",
-    safeMsg: "Built 5-node read-only DAG",
-    riskyMsg: "Detected shell_exec mutation in DAG",
-    envelope: "PlannerAgent.decompose_goal(steps=5, fork=['RESEARCH', 'WORKER'])",
+    x: 150,
+    y: 110,
+    accent: "#6366F1",
   },
   researcher: {
-    stage: 2,
     id: "researcher",
-    name: "03 · Researcher",
-    role: "Tavily + RAG",
+    label: "Research Agent",
+    sub: "TAVILY + RAG",
     avatar: "/agents/agent-researcher.jpg",
-    badgeColor: "text-sky-800 bg-sky-100",
-    ringColor: "#0EA5E9",
-    safeMsg: "Fetched 4 live citations",
-    riskyMsg: "Checked production runbook context",
-    envelope: "ResearchAgent(source='tavily_live_search', citations=4, cosine=0.96)",
+    x: 750,
+    y: 110,
+    accent: "#0EA5E9",
   },
   worker: {
-    stage: 2,
     id: "worker",
-    name: "04 · Worker",
-    role: "Shadow CoW",
+    label: "Worker Agent",
+    sub: "COW SHADOW",
     avatar: "/agents/agent-worker.jpg",
-    badgeColor: "text-emerald-800 bg-emerald-100",
-    ringColor: "#10B981",
-    safeMsg: "Prepared Markdown briefing",
-    riskyMsg: "Staged rm / deploy diff in CoW overlay",
-    envelope: "ShadowWorkspace.stage_diff(isolated=True, idempotency='sha256:9f82a...')",
+    x: 750,
+    y: 410,
+    accent: "#10B981",
   },
   validator: {
-    stage: 3,
     id: "validator",
-    name: "05 · Validator",
-    role: "Evals Scorecard",
+    label: "Validator Agent",
+    sub: "SELF-REFLECTION",
     avatar: "/agents/agent-validator.jpg",
-    badgeColor: "text-pink-800 bg-pink-100",
-    ringColor: "#EC4899",
-    safeMsg: "Quality Eval: 9.8/10 PASS",
-    riskyMsg: "Flagged irreversible OS target",
-    envelope: "ValidatorAgent.scorecard(accuracy=0.98, hallucination=0.01, verdict='VERIFIED')",
+    x: 450,
+    y: 440,
+    accent: "#EC4899",
   },
   security: {
-    stage: 4,
     id: "security",
-    name: "06 · Shield",
-    role: "Canary & Entropy",
+    label: "Security & Risk",
+    sub: "PRE + HITL GATE",
     avatar: "/agents/agent-security.jpg",
-    badgeColor: "text-amber-800 bg-amber-100",
-    ringColor: "#F59E0B",
-    safeMsg: "0 Injections · Canary Safe",
-    riskyMsg: "0 Injections · Egress Escalation",
-    envelope: "SecurityAgent(canary_leaks=0, entropy=3.12, egress_allowlist=True)",
-  },
-  risk: {
-    stage: 5,
-    id: "risk",
-    name: "07 · Risk Gate",
-    role: "5-Factor + AST",
-    avatar: "/agents/agent-risk.jpg",
-    badgeColor: "text-violet-900 bg-violet-100",
-    ringColor: "#8B5CF6",
-    safeMsg: "Score: 14/100 -> AUTO_ALLOW",
-    riskyMsg: "Score: 84/100 -> HITL_INTERRUPT",
-    envelope: "PolicyGateway.evaluate(formula='100*sum(w*x)', decision='BRANCH_OUTCOME')",
+    x: 150,
+    y: 410,
+    accent: "#F59E0B",
   },
 };
 
+const TRANSITIONS: TransitionSpec[] = [
+  {
+    id: "t1",
+    step: "01",
+    from: "supervisor",
+    to: "planner",
+    title: "Supervisor ⇄ Planner DAG Synthesis",
+    forwardPayload: "DISPATCH: decompose_goal(mode='chief_of_staff')",
+    returnPayload: "RETURN: 5-node DAG committed to PostgreSQL Outbox",
+    statusTag: "STATE: PLANNED",
+    color: "#6366F1",
+  },
+  {
+    id: "t2",
+    step: "02",
+    from: "supervisor",
+    to: "researcher",
+    title: "Supervisor ⇄ Researcher Live Grounding",
+    forwardPayload: "QUERY: Tavily Web Search + pgvector HNSW",
+    returnPayload: "RETURN: 4 verified citations (cosine 0.96)",
+    statusTag: "STATE: GROUNDED",
+    color: "#0EA5E9",
+  },
+  {
+    id: "t3",
+    step: "03",
+    from: "supervisor",
+    to: "worker",
+    title: "Supervisor ⇄ Worker Shadow Execution",
+    forwardPayload: "STAGE: apply code diff + Playwright verify",
+    returnPayload: "RETURN: Diff isolated in CoW Shadow Overlay",
+    statusTag: "STATE: STAGED",
+    color: "#10B981",
+  },
+  {
+    id: "t4",
+    step: "04",
+    from: "worker",
+    to: "validator",
+    title: "Worker ⇄ Validator Reflection Loop",
+    forwardPayload: "CHECK: pytest suite + eval scorecard",
+    returnPayload: "RETURN LOOP: 100% pass (Eval 9.8/10) back to Core",
+    statusTag: "STATE: VALIDATED",
+    color: "#EC4899",
+  },
+  {
+    id: "t5",
+    step: "05",
+    from: "supervisor",
+    to: "security",
+    title: "Supervisor ⇄ Risk & Canary Shield Gate",
+    forwardPayload: "AUDIT: 5-Factor Risk Score + AST Parse",
+    returnPayload: "RETURN: Safe / HITL Signed -> SHA-256 Ledger",
+    statusTag: "STATE: GOVERNED ✓",
+    color: "#F59E0B",
+  },
+];
+
+// Quadratic curve point helper for smooth forward & return bidirectional arcs
+function getQuadPoint(
+  x1: number,
+  y1: number,
+  cx: number,
+  cy: number,
+  x2: number,
+  y2: number,
+  t: number
+) {
+  const mt = 1 - t;
+  return {
+    x: mt * mt * x1 + 2 * mt * t * cx + t * t * x2,
+    y: mt * mt * y1 + 2 * mt * t * cy + t * t * y2,
+  };
+}
+
+function getArcControlPoints(a: StateNodeSpec, b: StateNodeSpec, offset = 52) {
+  const mx = (a.x + b.x) / 2;
+  const my = (a.y + b.y) / 2;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  return {
+    fwd: { cx: mx + nx * offset, cy: my + ny * offset },
+    ret: { cx: mx - nx * offset, cy: my - ny * offset },
+  };
+}
+
 export const LangGraphStateMachine: React.FC = () => {
   const sectionRef = useRef<HTMLDivElement>(null);
-  const [scenario, setScenario] = useState<"safe" | "risky">("risky");
-  const [activeStage, setActiveStage] = useState<number>(5);
-  const [selectedNodeId, setSelectedNodeId] = useState<string>("risk");
-  const [autoPlay, setAutoPlay] = useState<boolean>(false);
+  const [scrollProgress, setScrollProgress] = useState(0); // 0 .. 1
 
-  // GSAP ScrollTrigger: Advances state machine stage smoothly as user scrolls through section
   useGSAP(
     () => {
       if (!sectionRef.current) return;
       ScrollTrigger.create({
         trigger: sectionRef.current,
-        start: "top 68%",
-        end: "bottom 55%",
-        scrub: true,
+        start: "top top",
+        end: "+=2000",
+        pin: true,
+        scrub: 1,
         onUpdate: (self) => {
-          if (autoPlay) return;
-          const computed = Math.min(6, Math.floor(self.progress * 7));
-          setActiveStage(computed);
-          const stageToId = ["supervisor", "planner", "researcher", "validator", "security", "risk", "risk"];
-          setSelectedNodeId(stageToId[computed] || "risk");
+          setScrollProgress(self.progress);
         },
       });
     },
-    { scope: sectionRef, dependencies: [autoPlay] }
+    { scope: sectionRef }
   );
 
-  // Optional auto-play cycle when user toggles "Replay Flow"
-  useEffect(() => {
-    if (!autoPlay) return;
-    const timer = setInterval(() => {
-      setActiveStage((prev) => {
-        const next = (prev + 1) % 7;
-        const stageToId = ["supervisor", "planner", "researcher", "validator", "security", "risk", "risk"];
-        setSelectedNodeId(stageToId[next]);
-        return next;
-      });
-    }, 1100);
-    return () => clearInterval(timer);
-  }, [autoPlay]);
+  // Derive exact transition index + phase (0..0.5 = Forward Link, 0.5..1.0 = Return Link)
+  const scaled = Math.min(TRANSITIONS.length - 0.001, scrollProgress * TRANSITIONS.length);
+  const activeIdx = Math.floor(scaled);
+  const localT = scaled - activeIdx;
+  const isReturning = localT >= 0.5;
+  const legProgress = isReturning ? (localT - 0.5) * 2 : localT * 2;
 
-  const selectedNode = STATE_NODES[selectedNodeId] || STATE_NODES.risk;
+  const activeTrans = TRANSITIONS[activeIdx];
+  const fromNode = NODES[activeTrans.from];
+  const toNode = NODES[activeTrans.to];
+  const arcs = getArcControlPoints(fromNode, toNode, 56);
 
-  const renderNodeCard = (node: StateNode) => {
-    const isReached = activeStage >= node.stage;
-    const isCurrent = activeStage === node.stage || selectedNodeId === node.id;
-
-    return (
-      <motion.button
-        key={node.id}
-        type="button"
-        onClick={() => {
-          setAutoPlay(false);
-          setActiveStage(node.stage);
-          setSelectedNodeId(node.id);
-        }}
-        animate={{
-          scale: isCurrent ? 1.05 : isReached ? 1.0 : 0.96,
-          opacity: isReached ? 1 : 0.52,
-        }}
-        whileHover={{ y: -4, scale: 1.06 }}
-        transition={{ type: "spring", stiffness: 280, damping: 20 }}
-        className={`relative z-20 w-[148px] rounded-2xl p-2.5 text-left transition-shadow cursor-pointer border backdrop-blur-xl ${
-          isCurrent
-            ? "bg-white border-purple-500 shadow-[0_12px_30px_rgba(124,58,237,0.28)]"
-            : isReached
-            ? "bg-white/90 border-white shadow-md"
-            : "bg-white/60 border-white/60 shadow-xs"
-        }`}
-      >
-        {/* Pulse Ring on Currently Active Node */}
-        {isCurrent && (
-          <span
-            className="absolute -inset-1 rounded-[18px] border-2 animate-pulse pointer-events-none"
-            style={{ borderColor: node.ringColor }}
-          />
-        )}
-
-        <div className="flex items-center gap-2.5">
-          <div className="w-11 h-11 rounded-xl overflow-hidden bg-[#F5F2FA] border border-purple-200/70 shrink-0">
-            <img
-              src={node.avatar}
-              alt={node.name}
-              className="w-full h-full object-cover object-top"
-            />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-bold text-[#1C1921] truncate">{node.name}</div>
-            <span
-              className={`inline-block mt-0.5 px-1.5 py-0.5 rounded-md font-mono text-[9px] font-semibold ${node.badgeColor}`}
-            >
-              {node.role}
-            </span>
-          </div>
-        </div>
-
-        <div className="mt-2 pt-1.5 border-t border-slate-100 font-mono text-[9px] text-[#585066] truncate">
-          {scenario === "safe" ? node.safeMsg : node.riskyMsg}
-        </div>
-      </motion.button>
-    );
-  };
+  const packetPos = isReturning
+    ? getQuadPoint(toNode.x, toNode.y, arcs.ret.cx, arcs.ret.cy, fromNode.x, fromNode.y, legProgress)
+    : getQuadPoint(fromNode.x, fromNode.y, arcs.fwd.cx, arcs.fwd.cy, toNode.x, toNode.y, legProgress);
 
   return (
     <section
       id="state-machine"
       ref={sectionRef}
-      className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-20"
+      className="relative w-full min-h-screen bg-[#F5F2FA] py-10 px-4 sm:px-6 flex flex-col justify-center overflow-hidden"
     >
-      <div className="glass-card rounded-[34px] p-6 sm:p-10">
-        {/* Top Header + Scenario Switcher */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-8">
+      <div className="w-full max-w-7xl mx-auto">
+        {/* Top Section Header */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div>
-            <span className="tag-pill inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-mono font-semibold text-[#585066] mb-3">
+            <span className="tag-pill inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-mono font-semibold text-[#585066] mb-2">
               <GitBranch className="w-3.5 h-3.5 text-purple-700" />
-              LANGGRAPH STATE MACHINE · LIVE TOPOLOGY
+              SCROLL-PINNED BIDIRECTIONAL STATE MACHINE
             </span>
             <h2 className="text-2xl sm:text-4xl font-bold text-[#1C1921] tracking-tight">
-              Scroll-Driven Multi-Agent State Machine
+              Forward Dispatch &amp; Return Feedback Loops
             </h2>
-            <p className="text-xs sm:text-sm text-[#585066] mt-1.5 max-w-xl">
-              Scroll down to trace packets flowing from Supervisor through parallel execution
-              to the Predictive Risk Gate—or switch scenarios to test HITL branching.
-            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="bg-[#EBE4F7] p-1 rounded-full flex items-center gap-1 font-mono text-xs">
-              <button
-                onClick={() => {
-                  setScenario("safe");
-                  setActiveStage(6);
-                }}
-                className={`px-3.5 py-1.5 rounded-full font-semibold transition-all cursor-pointer ${
-                  scenario === "safe"
-                    ? "bg-emerald-700 text-white shadow-xs"
-                    : "text-[#585066] hover:text-[#1C1921]"
-                }`}
-              >
-                ✓ Safe Task (Risk 14)
-              </button>
-              <button
-                onClick={() => {
-                  setScenario("risky");
-                  setActiveStage(6);
-                }}
-                className={`px-3.5 py-1.5 rounded-full font-semibold transition-all cursor-pointer ${
-                  scenario === "risky"
-                    ? "bg-[#161224] text-white shadow-xs"
-                    : "text-[#585066] hover:text-[#1C1921]"
-                }`}
-              >
-                🖐 High-Risk Gate (Risk 84)
-              </button>
-            </div>
-
-            <button
-              onClick={() => setAutoPlay((p) => !p)}
-              className="glass-pill px-4 py-2 rounded-full font-mono text-xs font-bold text-[#1C1921] flex items-center gap-1.5 hover:bg-white cursor-pointer"
-            >
-              {autoPlay ? <RotateCcw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-              {autoPlay ? "Scroll Mode" : "Auto-Play"}
-            </button>
+          <div className="glass-pill px-4 py-2 rounded-full font-mono text-xs font-semibold text-[#1C1921] flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-purple-600 animate-ping" />
+            <span>SCROLL TO DRIVE PACKETS ({Math.round(scrollProgress * 100)}%)</span>
           </div>
         </div>
 
-        {/* Interactive State Machine DAG Canvas */}
-        <div
-          className="relative w-full rounded-[28px] bg-[#EFE9F8] border border-white/80 shadow-inner p-6 sm:p-8 overflow-x-auto"
-          style={{
-            backgroundImage: "radial-gradient(circle, #C7B5E2 1.1px, transparent 1.1px)",
-            backgroundSize: "22px 22px",
-          }}
-        >
-          <div className="relative min-w-[1040px] h-[340px] flex items-center justify-between px-2">
-            {/* Animated SVG Wires & Traveling Data Packets */}
-            <svg
-              viewBox="0 0 1040 340"
-              className="absolute inset-0 w-full h-full pointer-events-none z-10"
-              fill="none"
-            >
-              {/* Stage 0 -> 1: Supervisor -> Planner */}
-              <path
-                d="M 152 170 L 185 170"
-                stroke={activeStage >= 1 ? "#7C3AED" : "#C7B5E2"}
-                strokeWidth="2.5"
-                strokeDasharray="6 4"
-              />
-              {/* Stage 1 -> 2 Fork: Planner -> Researcher & Worker */}
-              <path
-                d="M 333 170 C 352 170, 345 75, 362 75"
-                stroke={activeStage >= 2 ? "#0EA5E9" : "#C7B5E2"}
-                strokeWidth="2.5"
-                strokeDasharray="6 4"
-              />
-              <path
-                d="M 333 170 C 352 170, 345 265, 362 265"
-                stroke={activeStage >= 2 ? "#10B981" : "#C7B5E2"}
-                strokeWidth="2.5"
-                strokeDasharray="6 4"
-              />
-              {/* Stage 2 -> 3 Merge: Researcher & Worker -> Validator */}
-              <path
-                d="M 510 75 C 525 75, 520 170, 539 170"
-                stroke={activeStage >= 3 ? "#EC4899" : "#C7B5E2"}
-                strokeWidth="2.5"
-                strokeDasharray="6 4"
-              />
-              <path
-                d="M 510 265 C 525 265, 520 170, 539 170"
-                stroke={activeStage >= 3 ? "#EC4899" : "#C7B5E2"}
-                strokeWidth="2.5"
-                strokeDasharray="6 4"
-              />
-              {/* Stage 3 -> 4: Validator -> Security Shield */}
-              <path
-                d="M 687 170 C 705 170, 700 75, 716 75"
-                stroke={activeStage >= 4 ? "#F59E0B" : "#C7B5E2"}
-                strokeWidth="2.5"
-                strokeDasharray="6 4"
-              />
-              {/* Stage 4 -> 5: Security Shield -> Risk Gate */}
-              <path
-                d="M 790 128 L 790 212"
-                stroke={activeStage >= 5 ? "#8B5CF6" : "#C7B5E2"}
-                strokeWidth="2.5"
-                strokeDasharray="5 4"
-              />
-              {/* Stage 5 -> 6 Conditional Branches: Risk Gate -> Safe vs HITL */}
-              <path
-                d="M 864 265 C 875 265, 868 95, 882 95"
-                stroke={activeStage >= 6 && scenario === "safe" ? "#10B981" : "#C7B5E2"}
-                strokeWidth={scenario === "safe" ? "3" : "2"}
-                strokeDasharray="6 4"
-              />
-              <path
-                d="M 864 265 L 882 265"
-                stroke={activeStage >= 6 && scenario === "risky" ? "#F59E0B" : "#C7B5E2"}
-                strokeWidth={scenario === "risky" ? "3" : "2"}
-                strokeDasharray="6 4"
-              />
+        {/* Main 12-Col Interactive Stage */}
+        <div className="grid grid-cols-12 gap-6 items-stretch">
+          {/* Left 8 Cols: Large Bidirectional Constellation Canvas */}
+          <div
+            className="col-span-12 lg:col-span-8 relative rounded-[32px] bg-[#EFE9F8] border border-white/80 shadow-2xl overflow-hidden min-h-[540px]"
+            style={{
+              backgroundImage: "radial-gradient(circle, #C7B5E2 1.2px, transparent 1.2px)",
+              backgroundSize: "24px 24px",
+            }}
+          >
+            {/* Bidirectional SVG Arcs + Traveling Glowing Orb */}
+            <svg viewBox="0 0 900 520" className="w-full h-full min-h-[520px]" preserveAspectRatio="xMidYMid meet">
+              {TRANSITIONS.map((tr, i) => {
+                const a = NODES[tr.from];
+                const b = NODES[tr.to];
+                const { fwd, ret } = getArcControlPoints(a, b, 56);
+                const isActive = i === activeIdx;
 
-              {/* Animated Traveling Energy Packets */}
-              {activeStage >= 1 && (
-                <circle r="4.5" fill="#7C3AED">
-                  <animateMotion dur="1.2s" repeatCount="indefinite" path="M 152 170 L 185 170" />
-                </circle>
-              )}
-              {activeStage >= 2 && (
-                <>
-                  <circle r="4.5" fill="#0EA5E9">
-                    <animateMotion dur="1.4s" repeatCount="indefinite" path="M 333 170 C 352 170, 345 75, 362 75" />
-                  </circle>
-                  <circle r="4.5" fill="#10B981">
-                    <animateMotion dur="1.4s" repeatCount="indefinite" path="M 333 170 C 352 170, 345 265, 362 265" />
-                  </circle>
-                </>
-              )}
-              {activeStage >= 3 && (
-                <>
-                  <circle r="4.5" fill="#EC4899">
-                    <animateMotion dur="1.4s" repeatCount="indefinite" path="M 510 75 C 525 75, 520 170, 539 170" />
-                  </circle>
-                  <circle r="4.5" fill="#EC4899">
-                    <animateMotion dur="1.4s" repeatCount="indefinite" path="M 510 265 C 525 265, 520 170, 539 170" />
-                  </circle>
-                </>
-              )}
-              {activeStage >= 4 && (
-                <circle r="4.5" fill="#F59E0B">
-                  <animateMotion dur="1.2s" repeatCount="indefinite" path="M 687 170 C 705 170, 700 75, 716 75" />
-                </circle>
-              )}
-              {activeStage >= 5 && (
-                <circle r="4.5" fill="#8B5CF6">
-                  <animateMotion dur="1.1s" repeatCount="indefinite" path="M 790 128 L 790 212" />
-                </circle>
-              )}
-              {activeStage >= 6 && (
-                <circle r="5" fill={scenario === "safe" ? "#10B981" : "#F59E0B"}>
-                  <animateMotion
-                    dur="1.2s"
-                    repeatCount="indefinite"
-                    path={scenario === "safe" ? "M 864 265 C 875 265, 868 95, 882 95" : "M 864 265 L 882 265"}
-                  />
-                </circle>
-              )}
+                return (
+                  <g key={tr.id}>
+                    {/* Forward Curved Arc */}
+                    <path
+                      d={`M ${a.x} ${a.y} Q ${fwd.cx} ${fwd.cy} ${b.x} ${b.y}`}
+                      fill="none"
+                      stroke={isActive && !isReturning ? tr.color : "#C7B5E2"}
+                      strokeWidth={isActive && !isReturning ? 3.5 : 1.8}
+                      strokeOpacity={isActive && !isReturning ? 0.95 : 0.45}
+                    />
+                    {/* Return / Feedback Curved Arc */}
+                    <path
+                      d={`M ${b.x} ${b.y} Q ${ret.cx} ${ret.cy} ${a.x} ${a.y}`}
+                      fill="none"
+                      stroke={isActive && isReturning ? tr.color : "#B8A4DA"}
+                      strokeWidth={isActive && isReturning ? 3.5 : 1.5}
+                      strokeDasharray="7 5"
+                      strokeOpacity={isActive && isReturning ? 0.95 : 0.45}
+                    />
+                  </g>
+                );
+              })}
+
+              {/* Scroll-Driven Moving Data Orb */}
+              <g>
+                <circle
+                  cx={packetPos.x}
+                  cy={packetPos.y}
+                  r="14"
+                  fill={activeTrans.color}
+                  opacity="0.22"
+                />
+                <circle
+                  cx={packetPos.x}
+                  cy={packetPos.y}
+                  r="7"
+                  fill={isReturning ? "#10B981" : activeTrans.color}
+                  stroke="#FFFFFF"
+                  strokeWidth="2.5"
+                />
+              </g>
             </svg>
 
-            {/* Col 1: Supervisor */}
-            <div className="flex flex-col items-center">
-              {renderNodeCard(STATE_NODES.supervisor)}
-            </div>
+            {/* Large Robot State Nodes Positioned Over SVG Coordinates */}
+            {Object.values(NODES).map((node) => {
+              const isSender =
+                (!isReturning && node.id === activeTrans.from) ||
+                (isReturning && node.id === activeTrans.to);
+              const isReceiver =
+                (!isReturning && node.id === activeTrans.to) ||
+                (isReturning && node.id === activeTrans.from);
+              const isCenter = node.id === "supervisor";
 
-            {/* Col 2: Planner */}
-            <div className="flex flex-col items-center">
-              {renderNodeCard(STATE_NODES.planner)}
-            </div>
+              return (
+                <motion.div
+                  key={node.id}
+                  style={{
+                    left: `${(node.x / 900) * 100}%`,
+                    top: `${(node.y / 520) * 100}%`,
+                  }}
+                  animate={{
+                    scale: isSender || isReceiver ? 1.07 : 0.94,
+                  }}
+                  className={`-translate-x-1/2 -translate-y-1/2 absolute rounded-2xl p-2.5 flex items-center gap-3 border backdrop-blur-xl transition-shadow ${
+                    isCenter ? "w-[220px] bg-white border-purple-400 shadow-2xl z-30" : "w-[205px] z-20"
+                  } ${
+                    isSender || isReceiver
+                      ? "bg-white border-purple-500 shadow-[0_14px_34px_rgba(124,58,237,0.28)]"
+                      : "bg-white/75 border-white/80 shadow-md opacity-85"
+                  }`}
+                >
+                  <div
+                    className={`rounded-xl overflow-hidden bg-[#F5F2FA] border shrink-0 ${
+                      isCenter ? "w-14 h-14 border-purple-300" : "w-13 h-13 border-purple-200/70"
+                    }`}
+                  >
+                    <img
+                      src={node.avatar}
+                      alt={node.label}
+                      className="w-full h-full object-cover object-top"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#1C1921] truncate">{node.label}</div>
+                    <div className="font-mono text-[9px] font-semibold text-[#585066] truncate">
+                      {node.sub}
+                    </div>
+                    {(isSender || isReceiver) && (
+                      <span
+                        className={`inline-block mt-1 px-1.5 py-0.5 rounded font-mono text-[8px] font-bold text-white`}
+                        style={{ backgroundColor: isReturning ? "#10B981" : node.accent }}
+                      >
+                        {isSender ? "SENDING ↗" : "RECEIVING ↙"}
+                      </span>
+                    )}
+                  </div>
+                </motion.div>
+              );
+            })}
+          </div>
 
-            {/* Col 3: Parallel Fork (Researcher + Worker) */}
-            <div className="flex flex-col justify-between h-[280px] py-2">
-              {renderNodeCard(STATE_NODES.researcher)}
-              {renderNodeCard(STATE_NODES.worker)}
-            </div>
+          {/* Right 4 Cols: Synced Sender <-> Receiver Live Transfer Panel */}
+          <div className="col-span-12 lg:col-span-4 rounded-[32px] bg-[#161224] text-white p-6 flex flex-col justify-between shadow-2xl border border-white/15">
+            <div className="space-y-5">
+              <div className="flex items-center justify-between">
+                <span className="px-3 py-1 rounded-full bg-white/10 font-mono text-[10px] font-bold text-purple-300">
+                  TRANSITION {activeTrans.step} / 05
+                </span>
+                <span
+                  className={`px-2.5 py-1 rounded-full font-mono text-[10px] font-bold flex items-center gap-1 ${
+                    isReturning
+                      ? "bg-emerald-500/20 text-emerald-300"
+                      : "bg-purple-500/20 text-purple-300"
+                  }`}
+                >
+                  {isReturning ? (
+                    <>
+                      <RotateCcw className="w-3 h-3" /> RETURN LINK
+                    </>
+                  ) : (
+                    <>
+                      <ArrowLeftRight className="w-3 h-3" /> FORWARD LINK
+                    </>
+                  )}
+                </span>
+              </div>
 
-            {/* Col 4: Validator */}
-            <div className="flex flex-col items-center">
-              {renderNodeCard(STATE_NODES.validator)}
-            </div>
+              <h3 className="text-xl font-bold tracking-tight leading-snug">
+                {activeTrans.title}
+              </h3>
 
-            {/* Col 5: Security Shield + Risk Gate Stacked */}
-            <div className="flex flex-col justify-between h-[280px] py-2">
-              {renderNodeCard(STATE_NODES.security)}
-              {renderNodeCard(STATE_NODES.risk)}
-            </div>
-
-            {/* Col 6: Final Conditional Outcome Node */}
-            <div className="flex flex-col justify-between h-[250px] py-3 relative z-20">
-              <motion.div
-                animate={{
-                  scale: scenario === "safe" && activeStage >= 6 ? 1.06 : 0.95,
-                  opacity: scenario === "safe" ? 1 : 0.4,
-                }}
-                className={`w-[152px] rounded-2xl p-3 border font-mono text-[10px] transition-all ${
-                  scenario === "safe"
-                    ? "bg-emerald-950 text-white border-emerald-400 shadow-lg"
-                    : "bg-white/70 text-[#585066] border-white"
-                }`}
-              >
-                <div className="flex items-center gap-1.5 font-bold text-emerald-400">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>AUTO-EXECUTE</span>
+              {/* Enlarged Sender <-> Receiver Robot Pair */}
+              <div className="flex items-center justify-between gap-3 bg-white/5 border border-white/10 rounded-2xl p-4">
+                <div className="flex flex-col items-center text-center w-24">
+                  <img
+                    src={fromNode.avatar}
+                    alt={fromNode.label}
+                    className="w-20 h-20 rounded-2xl object-cover object-top border-2 border-purple-400/70 bg-white"
+                  />
+                  <span className="mt-2 text-[11px] font-bold truncate w-full">{fromNode.label}</span>
                 </div>
-                <div className="mt-1 opacity-80">Risk &lt; 25 · Commit &amp; Log SHA-256</div>
-              </motion.div>
 
-              <motion.div
-                animate={{
-                  scale: scenario === "risky" && activeStage >= 6 ? 1.06 : 0.95,
-                  opacity: scenario === "risky" ? 1 : 0.4,
-                }}
-                className={`w-[152px] rounded-2xl p-3 border font-mono text-[10px] transition-all ${
-                  scenario === "risky"
-                    ? "bg-[#161224] text-white border-amber-400 shadow-lg"
-                    : "bg-white/70 text-[#585066] border-white"
-                }`}
-              >
-                <div className="flex items-center gap-1.5 font-bold text-amber-400">
-                  <Hand className="w-4 h-4" />
-                  <span>HITL INTERRUPT</span>
+                <div className="flex flex-col items-center gap-1 text-purple-300">
+                  <Sparkles className="w-5 h-5 animate-pulse" />
+                  <span className="font-mono text-[10px] font-bold">
+                    {isReturning ? "← BACK" : "SEND →"}
+                  </span>
                 </div>
-                <div className="mt-1 opacity-80">Pause · Require MediaPipe Thumbs-Up</div>
-              </motion.div>
+
+                <div className="flex flex-col items-center text-center w-24">
+                  <img
+                    src={toNode.avatar}
+                    alt={toNode.label}
+                    className="w-20 h-20 rounded-2xl object-cover object-top border-2 border-emerald-400/70 bg-white"
+                  />
+                  <span className="mt-2 text-[11px] font-bold truncate w-full">{toNode.label}</span>
+                </div>
+              </div>
+
+              {/* Payload Inspection Cards */}
+              <div className="space-y-2.5 font-mono text-xs">
+                <div
+                  className={`p-3 rounded-xl border transition-all ${
+                    !isReturning
+                      ? "bg-purple-500/15 border-purple-400 text-white"
+                      : "bg-white/5 border-white/10 text-white/50"
+                  }`}
+                >
+                  <div className="text-[9px] text-purple-300 font-bold mb-1">1. FORWARD LINK</div>
+                  <div className="text-[11px] leading-relaxed">{activeTrans.forwardPayload}</div>
+                </div>
+
+                <div
+                  className={`p-3 rounded-xl border transition-all ${
+                    isReturning
+                      ? "bg-emerald-500/15 border-emerald-400 text-white"
+                      : "bg-white/5 border-white/10 text-white/50"
+                  }`}
+                >
+                  <div className="text-[9px] text-emerald-300 font-bold mb-1">2. RETURN FEEDBACK LINK</div>
+                  <div className="text-[11px] leading-relaxed">{activeTrans.returnPayload}</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Progress & State Badge */}
+            <div className="pt-4 mt-4 border-t border-white/10 space-y-2">
+              <div className="flex items-center justify-between font-mono text-[11px]">
+                <span className="text-emerald-400 font-bold flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4" />
+                  {activeTrans.statusTag}
+                </span>
+                <span className="text-white/50">Scroll Scrubbing Active</span>
+              </div>
+              <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-purple-400 to-emerald-400 transition-all duration-100"
+                  style={{ width: `${Math.max(4, scrollProgress * 100)}%` }}
+                />
+              </div>
             </div>
           </div>
-        </div>
-
-        {/* Bottom Live Message Envelope Inspector */}
-        <div className="mt-5 rounded-2xl bg-[#161224] text-white p-4 font-mono text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Sparkles className="w-4 h-4 text-purple-300 shrink-0" />
-            <span className="font-bold text-purple-300 shrink-0">{selectedNode.name}:</span>
-            <AnimatePresence mode="wait">
-              <motion.span
-                key={selectedNode.id}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                className="text-slate-200 truncate"
-              >
-                {selectedNode.envelope}
-              </motion.span>
-            </AnimatePresence>
-          </div>
-          <span className="text-[11px] text-emerald-400 shrink-0 flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Click any robot node to inspect · Stage {activeStage + 1}/7
-          </span>
         </div>
       </div>
     </section>
