@@ -7,12 +7,12 @@ import { ArrowUpRight, Compass, ShieldCheck, Activity } from "lucide-react";
 import { Navbar } from "./Navbar";
 
 const CAPABILITY_TAGS = [
-  "LangGraph ReAct",
-  "5-Factor Risk Gate",
-  "Shadow Workspace",
-  "AST Safety Parser",
-  "MediaPipe Gestures",
-  "SHA-256 Ledger",
+  "Multi-Agent Planning",
+  "Predictive Risk Checks",
+  "Isolated Sandboxing",
+  "Command Verification",
+  "Touchless Approvals",
+  "Tamper-Proof Audit",
 ];
 
 export const HeroSection: React.FC = () => {
@@ -85,14 +85,14 @@ export const HeroSection: React.FC = () => {
             >
               <div className="inline-flex items-center gap-1.5 glass-pill px-3 py-1 rounded-full text-[11px] font-mono font-semibold text-[#585066] mb-3">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#1C1921]" />
-                HUMAN-IN-THE-LOOP GOVERNANCE
+                AUTONOMOUS DESKTOP INTELLIGENCE
               </div>
               <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-[#1C1921] leading-[1.08]">
                 Autonomous Desktop Ops, Governed by You.
               </h1>
               <p className="text-sm text-[#585066] mt-3 leading-relaxed">
-                Multi-agent execution with deterministic 5-factor risk prevention,
-                3D spatial observability, and touchless gesture approvals.
+                An intelligent multi-agent team that plans, verifies, and executes
+                complex desktop workflows—while keeping you effortlessly in control.
               </p>
               <div className="mt-5 flex items-center md:justify-end gap-3">
                 <Link

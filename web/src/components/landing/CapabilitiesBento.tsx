@@ -231,14 +231,14 @@ export const CapabilitiesBento: React.FC = () => {
         <div className="flex flex-col items-center text-center max-w-3xl mx-auto mb-14">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold tracking-wider uppercase mb-4 shadow-sm">
             <Cpu className="w-3.5 h-3.5 text-purple-600" />
-            <span>AUTONOMOUS LIVE WORKBENCH</span>
+            <span>LIVE OPERATIONS WORKSPACE</span>
           </div>
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-light text-[#1C1921] tracking-tight">
-            Live Code Checking, <span className="font-semibold">Terminal &amp; Desktop Control</span>
+            Built for Speed. <span className="font-semibold">Engineered for Trust.</span>
           </h2>
           <p className="text-sm sm:text-base text-[#585066] mt-4 max-w-2xl">
-            Watch agents catch IDE errors in real time, verify shell commands with AST parsing,
-            and manipulate desktop windows safely under human governance.
+            Real-time code verification, self-healing execution, and hands-free desktop
+            oversight working together seamlessly.
           </p>
         </div>
 

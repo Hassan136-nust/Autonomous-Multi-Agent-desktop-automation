@@ -233,15 +233,15 @@ export const AgentSwarmShowcase: React.FC = () => {
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-200/80 text-purple-900 text-xs font-semibold mb-2">
             <Cpu className="w-3.5 h-3.5" />
-            <span>HOW IT WORKS · 7 AUTONOMOUS AGENTS</span>
+            <span>THE AUTONOMOUS WORKFORCE</span>
           </div>
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-light text-[#1C1921] tracking-tight">
-            Human-Governed <span className="font-semibold">AI Swarm Pipeline</span>
+            Seven Specialists. <span className="font-semibold">One Cohesive Flow.</span>
           </h2>
         </div>
         <p className="text-xs sm:text-sm text-[#585066] max-w-sm">
-          Scroll down to glide horizontally through all 7 specialized agents—from
-          goal intake and research to Shadow Workspace execution and Risk Governance.
+          From initial goal breakdown to final safety sign-off, every stage is handled by a
+          dedicated specialist working in concert under your oversight.
         </p>
       </div>
 

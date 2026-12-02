@@ -244,16 +244,16 @@ export const LangGraphStateMachine: React.FC = () => {
           <div>
             <span className="tag-pill inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-mono font-semibold text-[#585066] mb-2">
               <GitBranch className="w-3.5 h-3.5 text-purple-700" />
-              HIGH-VELOCITY SWARM STATE MACHINE
+              ORCHESTRATION TOPOLOGY
             </span>
             <h2 className="text-2xl sm:text-4xl font-bold text-[#1C1921] tracking-tight">
-              Scroll-Driven Robot Mesh &amp; Plasma Data Flow
+              Coordinated Intelligence in Motion
             </h2>
           </div>
 
           <div className="glass-pill px-4 py-2 rounded-full font-mono text-xs font-semibold text-[#1C1921] flex items-center gap-2">
             <Zap className="w-3.5 h-3.5 text-purple-700 animate-pulse" />
-            <span>SCROLL CHOREOGRAPHY: {Math.round(scrollProgress * 100)}%</span>
+            <span>EXECUTION PROGRESS: {Math.round(scrollProgress * 100)}%</span>
           </div>
         </div>
 
