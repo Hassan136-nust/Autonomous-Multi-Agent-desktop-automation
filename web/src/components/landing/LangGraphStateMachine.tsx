@@ -11,6 +11,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Sparkles,
+  Zap,
 } from "lucide-react";
 
 if (typeof window !== "undefined") {
@@ -20,10 +21,11 @@ if (typeof window !== "undefined") {
 interface StateNodeSpec {
   id: string;
   label: string;
-  sub: string;
   avatar: string;
-  x: number; // percentage on 900x520 SVG/canvas space
+  x: number;
   y: number;
+  side: "center" | "left" | "right";
+  enterThreshold: number;
   accent: string;
 }
 
@@ -43,56 +45,62 @@ const NODES: Record<string, StateNodeSpec> = {
   supervisor: {
     id: "supervisor",
     label: "Chief of Staff",
-    sub: "SUPERVISOR STATE",
     avatar: "/robot.png",
     x: 450,
-    y: 260,
-    accent: "#7C3AED",
+    y: 270,
+    side: "center",
+    enterThreshold: 0,
+    accent: "#A855F7",
   },
   planner: {
     id: "planner",
-    label: "Planner Agent",
-    sub: "DAG DECOMPOSER",
+    label: "Planner",
     avatar: "/agents/agent-supervisor.jpg",
-    x: 150,
-    y: 110,
-    accent: "#6366F1",
+    x: 135,
+    y: 120,
+    side: "left",
+    enterThreshold: 0.02,
+    accent: "#818CF8",
+  },
+  security: {
+    id: "security",
+    label: "Risk & Shield",
+    avatar: "/agents/agent-security.jpg",
+    x: 135,
+    y: 415,
+    side: "left",
+    enterThreshold: 0.62,
+    accent: "#F59E0B",
   },
   researcher: {
     id: "researcher",
-    label: "Research Agent",
-    sub: "TAVILY + RAG",
+    label: "Researcher",
     avatar: "/agents/agent-researcher.jpg",
-    x: 750,
+    x: 765,
     y: 110,
-    accent: "#0EA5E9",
+    side: "right",
+    enterThreshold: 0.18,
+    accent: "#38BDF8",
   },
   worker: {
     id: "worker",
-    label: "Worker Agent",
-    sub: "COW SHADOW",
+    label: "Worker CoW",
     avatar: "/agents/agent-worker.jpg",
-    x: 750,
-    y: 410,
+    x: 785,
+    y: 285,
+    side: "right",
+    enterThreshold: 0.36,
     accent: "#10B981",
   },
   validator: {
     id: "validator",
-    label: "Validator Agent",
-    sub: "SELF-REFLECTION",
+    label: "Validator",
     avatar: "/agents/agent-validator.jpg",
-    x: 450,
-    y: 440,
+    x: 685,
+    y: 445,
+    side: "right",
+    enterThreshold: 0.52,
     accent: "#EC4899",
-  },
-  security: {
-    id: "security",
-    label: "Security & Risk",
-    sub: "PRE + HITL GATE",
-    avatar: "/agents/agent-security.jpg",
-    x: 150,
-    y: 410,
-    accent: "#F59E0B",
   },
 };
 
@@ -104,20 +112,20 @@ const TRANSITIONS: TransitionSpec[] = [
     to: "planner",
     title: "Supervisor ⇄ Planner DAG Synthesis",
     forwardPayload: "DISPATCH: decompose_goal(mode='chief_of_staff')",
-    returnPayload: "RETURN: 5-node DAG committed to PostgreSQL Outbox",
-    statusTag: "STATE: PLANNED",
-    color: "#6366F1",
+    returnPayload: "RETURN: 5-node DAG committed -> Postgres Outbox",
+    statusTag: "DAG PLANNED",
+    color: "#818CF8",
   },
   {
     id: "t2",
     step: "02",
     from: "supervisor",
     to: "researcher",
-    title: "Supervisor ⇄ Researcher Live Grounding",
-    forwardPayload: "QUERY: Tavily Web Search + pgvector HNSW",
+    title: "Supervisor ⇄ Researcher Grounding",
+    forwardPayload: "QUERY: Tavily Live Search + pgvector HNSW",
     returnPayload: "RETURN: 4 verified citations (cosine 0.96)",
-    statusTag: "STATE: GROUNDED",
-    color: "#0EA5E9",
+    statusTag: "GROUNDED",
+    color: "#38BDF8",
   },
   {
     id: "t3",
@@ -125,9 +133,9 @@ const TRANSITIONS: TransitionSpec[] = [
     from: "supervisor",
     to: "worker",
     title: "Supervisor ⇄ Worker Shadow Execution",
-    forwardPayload: "STAGE: apply code diff + Playwright verify",
-    returnPayload: "RETURN: Diff isolated in CoW Shadow Overlay",
-    statusTag: "STATE: STAGED",
+    forwardPayload: "STAGE: patch tools.py + Playwright browser check",
+    returnPayload: "RETURN: Diff isolated in Shadow CoW Overlay",
+    statusTag: "CO-W STAGED",
     color: "#10B981",
   },
   {
@@ -136,9 +144,9 @@ const TRANSITIONS: TransitionSpec[] = [
     from: "worker",
     to: "validator",
     title: "Worker ⇄ Validator Reflection Loop",
-    forwardPayload: "CHECK: pytest suite + eval scorecard",
-    returnPayload: "RETURN LOOP: 100% pass (Eval 9.8/10) back to Core",
-    statusTag: "STATE: VALIDATED",
+    forwardPayload: "EVAL: pytest 22/22 + hallucination scorecard",
+    returnPayload: "RETURN LOOP: 9.8/10 PASS sent back to Worker",
+    statusTag: "VALIDATED ✓",
     color: "#EC4899",
   },
   {
@@ -146,15 +154,14 @@ const TRANSITIONS: TransitionSpec[] = [
     step: "05",
     from: "supervisor",
     to: "security",
-    title: "Supervisor ⇄ Risk & Canary Shield Gate",
-    forwardPayload: "AUDIT: 5-Factor Risk Score + AST Parse",
-    returnPayload: "RETURN: Safe / HITL Signed -> SHA-256 Ledger",
-    statusTag: "STATE: GOVERNED ✓",
+    title: "Supervisor ⇄ Risk & Canary Shield",
+    forwardPayload: "SCAN: 5-Factor Risk Score + AST + Canary Check",
+    returnPayload: "RETURN: Signed HITL Token -> SHA-256 Audit Ledger",
+    statusTag: "GOVERNED ✓",
     color: "#F59E0B",
   },
 ];
 
-// Quadratic curve point helper for smooth forward & return bidirectional arcs
 function getQuadPoint(
   x1: number,
   y1: number,
@@ -164,14 +171,15 @@ function getQuadPoint(
   y2: number,
   t: number
 ) {
-  const mt = 1 - t;
+  const clamped = Math.max(0, Math.min(1, t));
+  const mt = 1 - clamped;
   return {
-    x: mt * mt * x1 + 2 * mt * t * cx + t * t * x2,
-    y: mt * mt * y1 + 2 * mt * t * cy + t * t * y2,
+    x: mt * mt * x1 + 2 * mt * clamped * cx + clamped * clamped * x2,
+    y: mt * mt * y1 + 2 * mt * clamped * cy + clamped * clamped * y2,
   };
 }
 
-function getArcControlPoints(a: StateNodeSpec, b: StateNodeSpec, offset = 52) {
+function getArcControlPoints(a: StateNodeSpec, b: StateNodeSpec, offset = 62) {
   const mx = (a.x + b.x) / 2;
   const my = (a.y + b.y) / 2;
   const dx = b.x - a.x;
@@ -187,7 +195,7 @@ function getArcControlPoints(a: StateNodeSpec, b: StateNodeSpec, offset = 52) {
 
 export const LangGraphStateMachine: React.FC = () => {
   const sectionRef = useRef<HTMLDivElement>(null);
-  const [scrollProgress, setScrollProgress] = useState(0); // 0 .. 1
+  const [scrollProgress, setScrollProgress] = useState(0.08);
 
   useGSAP(
     () => {
@@ -195,9 +203,9 @@ export const LangGraphStateMachine: React.FC = () => {
       ScrollTrigger.create({
         trigger: sectionRef.current,
         start: "top top",
-        end: "+=2000",
+        end: "+=2200",
         pin: true,
-        scrub: 1,
+        scrub: 0.9,
         onUpdate: (self) => {
           setScrollProgress(self.progress);
         },
@@ -206,7 +214,6 @@ export const LangGraphStateMachine: React.FC = () => {
     { scope: sectionRef }
   );
 
-  // Derive exact transition index + phase (0..0.5 = Forward Link, 0.5..1.0 = Return Link)
   const scaled = Math.min(TRANSITIONS.length - 0.001, scrollProgress * TRANSITIONS.length);
   const activeIdx = Math.floor(scaled);
   const localT = scaled - activeIdx;
@@ -216,100 +223,137 @@ export const LangGraphStateMachine: React.FC = () => {
   const activeTrans = TRANSITIONS[activeIdx];
   const fromNode = NODES[activeTrans.from];
   const toNode = NODES[activeTrans.to];
-  const arcs = getArcControlPoints(fromNode, toNode, 56);
+  const arcs = getArcControlPoints(fromNode, toNode, 62);
 
-  const packetPos = isReturning
-    ? getQuadPoint(toNode.x, toNode.y, arcs.ret.cx, arcs.ret.cy, fromNode.x, fromNode.y, legProgress)
-    : getQuadPoint(fromNode.x, fromNode.y, arcs.fwd.cx, arcs.fwd.cy, toNode.x, toNode.y, legProgress);
+  // Compute 5-dot comet trail positions along active forward OR return arc
+  const cometPoints = [0, 0.045, 0.09, 0.135, 0.18].map((lag) => {
+    const t = Math.max(0, legProgress - lag);
+    return isReturning
+      ? getQuadPoint(toNode.x, toNode.y, arcs.ret.cx, arcs.ret.cy, fromNode.x, fromNode.y, t)
+      : getQuadPoint(fromNode.x, fromNode.y, arcs.fwd.cx, arcs.fwd.cy, toNode.x, toNode.y, t);
+  });
 
   return (
     <section
       id="state-machine"
       ref={sectionRef}
-      className="relative w-full min-h-screen bg-[#F5F2FA] py-10 px-4 sm:px-6 flex flex-col justify-center overflow-hidden"
+      className="relative w-full min-h-screen bg-[#F5F2FA] py-8 px-4 sm:px-6 flex flex-col justify-center overflow-hidden"
     >
       <div className="w-full max-w-7xl mx-auto">
-        {/* Top Section Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+        {/* Top Header */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
           <div>
             <span className="tag-pill inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-mono font-semibold text-[#585066] mb-2">
               <GitBranch className="w-3.5 h-3.5 text-purple-700" />
-              SCROLL-PINNED BIDIRECTIONAL STATE MACHINE
+              HIGH-VELOCITY SWARM STATE MACHINE
             </span>
             <h2 className="text-2xl sm:text-4xl font-bold text-[#1C1921] tracking-tight">
-              Forward Dispatch &amp; Return Feedback Loops
+              Scroll-Driven Robot Mesh &amp; Plasma Data Flow
             </h2>
           </div>
 
           <div className="glass-pill px-4 py-2 rounded-full font-mono text-xs font-semibold text-[#1C1921] flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-purple-600 animate-ping" />
-            <span>SCROLL TO DRIVE PACKETS ({Math.round(scrollProgress * 100)}%)</span>
+            <Zap className="w-3.5 h-3.5 text-purple-700 animate-pulse" />
+            <span>SCROLL CHOREOGRAPHY: {Math.round(scrollProgress * 100)}%</span>
           </div>
         </div>
 
-        {/* Main 12-Col Interactive Stage */}
+        {/* 12-Col Sci-Fi Stage */}
         <div className="grid grid-cols-12 gap-6 items-stretch">
-          {/* Left 8 Cols: Large Bidirectional Constellation Canvas */}
+          {/* Left 8 Cols: Deep Obsidian Sci-Fi Arena with Large Portrait Orbs Only */}
           <div
-            className="col-span-12 lg:col-span-8 relative rounded-[32px] bg-[#EFE9F8] border border-white/80 shadow-2xl overflow-hidden min-h-[540px]"
+            className="col-span-12 lg:col-span-8 relative rounded-[32px] border border-purple-400/25 shadow-2xl overflow-hidden min-h-[550px]"
             style={{
-              backgroundImage: "radial-gradient(circle, #C7B5E2 1.2px, transparent 1.2px)",
-              backgroundSize: "24px 24px",
+              background:
+                "radial-gradient(ellipse at 50% 50%, #241942 0%, #120D22 58%, #090612 100%)",
             }}
           >
-            {/* Bidirectional SVG Arcs + Traveling Glowing Orb */}
-            <svg viewBox="0 0 900 520" className="w-full h-full min-h-[520px]" preserveAspectRatio="xMidYMid meet">
+            {/* Subtle Futuristic Radar Grid & Concentric Telemetry Circles */}
+            <svg viewBox="0 0 900 540" className="w-full h-full min-h-[540px]" preserveAspectRatio="xMidYMid meet">
+              <defs>
+                <filter id="neon-bloom" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="5" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+                <pattern id="sci-grid" width="36" height="36" patternUnits="userSpaceOnUse">
+                  <path d="M 36 0 L 0 0 0 36" fill="none" stroke="rgba(167,139,250,0.08)" strokeWidth="1" />
+                </pattern>
+              </defs>
+
+              <rect width="900" height="540" fill="url(#sci-grid)" />
+
+              {/* Concentric Radar Rings around Supervisor Core */}
+              <circle cx="450" cy="270" r="145" fill="none" stroke="rgba(167,139,250,0.14)" strokeDasharray="6 8" />
+              <circle cx="450" cy="270" r="255" fill="none" stroke="rgba(167,139,250,0.10)" strokeDasharray="3 10" />
+              <circle cx="450" cy="270" r="355" fill="none" stroke="rgba(167,139,250,0.07)" />
+
+              {/* Dual-Layer Glowing Bidirectional Plasma Arcs */}
               {TRANSITIONS.map((tr, i) => {
                 const a = NODES[tr.from];
                 const b = NODES[tr.to];
-                const { fwd, ret } = getArcControlPoints(a, b, 56);
+                const { fwd, ret } = getArcControlPoints(a, b, 62);
                 const isActive = i === activeIdx;
+                const fwdPath = `M ${a.x} ${a.y} Q ${fwd.cx} ${fwd.cy} ${b.x} ${b.y}`;
+                const retPath = `M ${b.x} ${b.y} Q ${ret.cx} ${ret.cy} ${a.x} ${a.y}`;
 
                 return (
                   <g key={tr.id}>
-                    {/* Forward Curved Arc */}
+                    {/* Ambient Base Tracks */}
+                    <path d={fwdPath} fill="none" stroke="rgba(167,139,250,0.18)" strokeWidth="2" />
                     <path
-                      d={`M ${a.x} ${a.y} Q ${fwd.cx} ${fwd.cy} ${b.x} ${b.y}`}
+                      d={retPath}
                       fill="none"
-                      stroke={isActive && !isReturning ? tr.color : "#C7B5E2"}
-                      strokeWidth={isActive && !isReturning ? 3.5 : 1.8}
-                      strokeOpacity={isActive && !isReturning ? 0.95 : 0.45}
+                      stroke="rgba(167,139,250,0.14)"
+                      strokeWidth="1.5"
+                      strokeDasharray="6 6"
                     />
-                    {/* Return / Feedback Curved Arc */}
-                    <path
-                      d={`M ${b.x} ${b.y} Q ${ret.cx} ${ret.cy} ${a.x} ${a.y}`}
-                      fill="none"
-                      stroke={isActive && isReturning ? tr.color : "#B8A4DA"}
-                      strokeWidth={isActive && isReturning ? 3.5 : 1.5}
-                      strokeDasharray="7 5"
-                      strokeOpacity={isActive && isReturning ? 0.95 : 0.45}
-                    />
+
+                    {/* Active Forward Laser Beam */}
+                    {isActive && !isReturning && (
+                      <g filter="url(#neon-bloom)">
+                        <path d={fwdPath} fill="none" stroke={tr.color} strokeWidth="7" strokeOpacity="0.45" />
+                        <path d={fwdPath} fill="none" stroke="#FFFFFF" strokeWidth="2.5" strokeOpacity="0.95" />
+                      </g>
+                    )}
+
+                    {/* Active Return Feedback Laser Beam */}
+                    {isActive && isReturning && (
+                      <g filter="url(#neon-bloom)">
+                        <path d={retPath} fill="none" stroke="#10B981" strokeWidth="7" strokeOpacity="0.45" />
+                        <path
+                          d={retPath}
+                          fill="none"
+                          stroke="#A7F3D0"
+                          strokeWidth="2.5"
+                          strokeDasharray="8 4"
+                        />
+                      </g>
+                    )}
                   </g>
                 );
               })}
 
-              {/* Scroll-Driven Moving Data Orb */}
-              <g>
-                <circle
-                  cx={packetPos.x}
-                  cy={packetPos.y}
-                  r="14"
-                  fill={activeTrans.color}
-                  opacity="0.22"
-                />
-                <circle
-                  cx={packetPos.x}
-                  cy={packetPos.y}
-                  r="7"
-                  fill={isReturning ? "#10B981" : activeTrans.color}
-                  stroke="#FFFFFF"
-                  strokeWidth="2.5"
-                />
+              {/* 5-Orb Glowing Comet Packet + Tail */}
+              <g filter="url(#neon-bloom)">
+                {cometPoints.map((pt, idx) => (
+                  <circle
+                    key={idx}
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={9 - idx * 1.5}
+                    fill={idx === 0 ? "#FFFFFF" : isReturning ? "#10B981" : activeTrans.color}
+                    opacity={1 - idx * 0.18}
+                  />
+                ))}
               </g>
             </svg>
 
-            {/* Large Robot State Nodes Positioned Over SVG Coordinates */}
+            {/* LARGE BORDERLESS ROBOT PORTRAITS (No Bulky Boxes! Fly In Left/Right with Scroll) */}
             {Object.values(NODES).map((node) => {
+              const isVisible = scrollProgress >= node.enterThreshold;
               const isSender =
                 (!isReturning && node.id === activeTrans.from) ||
                 (isReturning && node.id === activeTrans.to);
@@ -317,47 +361,83 @@ export const LangGraphStateMachine: React.FC = () => {
                 (!isReturning && node.id === activeTrans.to) ||
                 (isReturning && node.id === activeTrans.from);
               const isCenter = node.id === "supervisor";
+              const isHighlighted = isSender || isReceiver;
+
+              const slideOffset =
+                node.side === "left" ? -160 : node.side === "right" ? 160 : 0;
+
+              const sizeClass = isCenter ? "w-32 h-32" : "w-28 h-28";
 
               return (
                 <motion.div
                   key={node.id}
                   style={{
                     left: `${(node.x / 900) * 100}%`,
-                    top: `${(node.y / 520) * 100}%`,
+                    top: `${(node.y / 540) * 100}%`,
                   }}
+                  initial={false}
                   animate={{
-                    scale: isSender || isReceiver ? 1.07 : 0.94,
+                    x: isVisible ? 0 : slideOffset,
+                    opacity: isVisible ? 1 : 0,
+                    scale: isHighlighted ? 1.12 : isVisible ? 0.96 : 0.75,
                   }}
-                  className={`-translate-x-1/2 -translate-y-1/2 absolute rounded-2xl p-2.5 flex items-center gap-3 border backdrop-blur-xl transition-shadow ${
-                    isCenter ? "w-[220px] bg-white border-purple-400 shadow-2xl z-30" : "w-[205px] z-20"
-                  } ${
-                    isSender || isReceiver
-                      ? "bg-white border-purple-500 shadow-[0_14px_34px_rgba(124,58,237,0.28)]"
-                      : "bg-white/75 border-white/80 shadow-md opacity-85"
-                  }`}
+                  transition={{ type: "spring", stiffness: 160, damping: 20 }}
+                  className="-translate-x-1/2 -translate-y-1/2 absolute flex flex-col items-center z-20 pointer-events-none"
                 >
+                  {/* Impact Shockwave + Spinning Sci-Fi Reticle Ring */}
+                  <div className="relative flex items-center justify-center">
+                    {isHighlighted && (
+                      <>
+                        <span
+                          className="absolute -inset-3 rounded-full border-2 border-dashed animate-spin"
+                          style={{
+                            borderColor: isReturning ? "#10B981" : node.accent,
+                            animationDuration: "8s",
+                          }}
+                        />
+                        <span
+                          className="absolute -inset-2 rounded-full blur-xl opacity-55"
+                          style={{
+                            backgroundColor: isReturning ? "#10B981" : node.accent,
+                          }}
+                        />
+                      </>
+                    )}
+
+                    {/* Pure Large Circular Robot Portrait */}
+                    <div
+                      className={`${sizeClass} rounded-full overflow-hidden border-[3px] shadow-2xl bg-white relative z-10`}
+                      style={{
+                        borderColor: isHighlighted
+                          ? isReturning
+                            ? "#34D399"
+                            : node.accent
+                          : "rgba(255,255,255,0.45)",
+                      }}
+                    >
+                      <img
+                        src={node.avatar}
+                        alt={node.label}
+                        className="w-full h-full object-cover object-top"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Minimal Glowing Label Badge Underneath */}
                   <div
-                    className={`rounded-xl overflow-hidden bg-[#F5F2FA] border shrink-0 ${
-                      isCenter ? "w-14 h-14 border-purple-300" : "w-13 h-13 border-purple-200/70"
+                    className={`mt-2 px-3 py-0.5 rounded-full font-mono text-[10px] font-bold tracking-wide backdrop-blur-md border whitespace-nowrap ${
+                      isHighlighted
+                        ? "bg-white text-[#161224] border-white shadow-lg"
+                        : "bg-black/60 text-white/85 border-white/20"
                     }`}
                   >
-                    <img
-                      src={node.avatar}
-                      alt={node.label}
-                      className="w-full h-full object-cover object-top"
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#1C1921] truncate">{node.label}</div>
-                    <div className="font-mono text-[9px] font-semibold text-[#585066] truncate">
-                      {node.sub}
-                    </div>
-                    {(isSender || isReceiver) && (
+                    {node.label}
+                    {isHighlighted && (
                       <span
-                        className={`inline-block mt-1 px-1.5 py-0.5 rounded font-mono text-[8px] font-bold text-white`}
-                        style={{ backgroundColor: isReturning ? "#10B981" : node.accent }}
+                        className="ml-1.5"
+                        style={{ color: isReturning ? "#059669" : node.accent }}
                       >
-                        {isSender ? "SENDING ↗" : "RECEIVING ↙"}
+                        {isSender ? "● TX" : "● RX"}
                       </span>
                     )}
                   </div>
@@ -366,12 +446,12 @@ export const LangGraphStateMachine: React.FC = () => {
             })}
           </div>
 
-          {/* Right 4 Cols: Synced Sender <-> Receiver Live Transfer Panel */}
+          {/* Right 4 Cols: Synced Large Robot Duel Telemetry Console */}
           <div className="col-span-12 lg:col-span-4 rounded-[32px] bg-[#161224] text-white p-6 flex flex-col justify-between shadow-2xl border border-white/15">
             <div className="space-y-5">
               <div className="flex items-center justify-between">
                 <span className="px-3 py-1 rounded-full bg-white/10 font-mono text-[10px] font-bold text-purple-300">
-                  TRANSITION {activeTrans.step} / 05
+                  STATE PHASE {activeTrans.step} / 05
                 </span>
                 <span
                   className={`px-2.5 py-1 rounded-full font-mono text-[10px] font-bold flex items-center gap-1 ${
@@ -382,11 +462,11 @@ export const LangGraphStateMachine: React.FC = () => {
                 >
                   {isReturning ? (
                     <>
-                      <RotateCcw className="w-3 h-3" /> RETURN LINK
+                      <RotateCcw className="w-3 h-3" /> RETURN FEEDBACK
                     </>
                   ) : (
                     <>
-                      <ArrowLeftRight className="w-3 h-3" /> FORWARD LINK
+                      <ArrowLeftRight className="w-3 h-3" /> FORWARD DISPATCH
                     </>
                   )}
                 </span>
@@ -396,41 +476,49 @@ export const LangGraphStateMachine: React.FC = () => {
                 {activeTrans.title}
               </h3>
 
-              {/* Enlarged Sender <-> Receiver Robot Pair */}
-              <div className="flex items-center justify-between gap-3 bg-white/5 border border-white/10 rounded-2xl p-4">
+              {/* Large Circular Portraits Facing Off */}
+              <div className="flex items-center justify-between gap-2 bg-white/5 border border-white/10 rounded-2xl p-4">
                 <div className="flex flex-col items-center text-center w-24">
-                  <img
-                    src={fromNode.avatar}
-                    alt={fromNode.label}
-                    className="w-20 h-20 rounded-2xl object-cover object-top border-2 border-purple-400/70 bg-white"
-                  />
-                  <span className="mt-2 text-[11px] font-bold truncate w-full">{fromNode.label}</span>
+                  <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-purple-400 bg-white shadow-lg">
+                    <img
+                      src={fromNode.avatar}
+                      alt={fromNode.label}
+                      className="w-full h-full object-cover object-top"
+                    />
+                  </div>
+                  <span className="mt-2 text-[11px] font-bold truncate w-full">
+                    {fromNode.label}
+                  </span>
                 </div>
 
                 <div className="flex flex-col items-center gap-1 text-purple-300">
                   <Sparkles className="w-5 h-5 animate-pulse" />
                   <span className="font-mono text-[10px] font-bold">
-                    {isReturning ? "← BACK" : "SEND →"}
+                    {isReturning ? "← RETURN" : "SEND →"}
                   </span>
                 </div>
 
                 <div className="flex flex-col items-center text-center w-24">
-                  <img
-                    src={toNode.avatar}
-                    alt={toNode.label}
-                    className="w-20 h-20 rounded-2xl object-cover object-top border-2 border-emerald-400/70 bg-white"
-                  />
-                  <span className="mt-2 text-[11px] font-bold truncate w-full">{toNode.label}</span>
+                  <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-emerald-400 bg-white shadow-lg">
+                    <img
+                      src={toNode.avatar}
+                      alt={toNode.label}
+                      className="w-full h-full object-cover object-top"
+                    />
+                  </div>
+                  <span className="mt-2 text-[11px] font-bold truncate w-full">
+                    {toNode.label}
+                  </span>
                 </div>
               </div>
 
-              {/* Payload Inspection Cards */}
+              {/* Forward & Return Payload Blocks */}
               <div className="space-y-2.5 font-mono text-xs">
                 <div
                   className={`p-3 rounded-xl border transition-all ${
                     !isReturning
-                      ? "bg-purple-500/15 border-purple-400 text-white"
-                      : "bg-white/5 border-white/10 text-white/50"
+                      ? "bg-purple-500/20 border-purple-400 text-white"
+                      : "bg-white/5 border-white/10 text-white/45"
                   }`}
                 >
                   <div className="text-[9px] text-purple-300 font-bold mb-1">1. FORWARD LINK</div>
@@ -440,24 +528,23 @@ export const LangGraphStateMachine: React.FC = () => {
                 <div
                   className={`p-3 rounded-xl border transition-all ${
                     isReturning
-                      ? "bg-emerald-500/15 border-emerald-400 text-white"
-                      : "bg-white/5 border-white/10 text-white/50"
+                      ? "bg-emerald-500/20 border-emerald-400 text-white"
+                      : "bg-white/5 border-white/10 text-white/45"
                   }`}
                 >
-                  <div className="text-[9px] text-emerald-300 font-bold mb-1">2. RETURN FEEDBACK LINK</div>
+                  <div className="text-[9px] text-emerald-300 font-bold mb-1">2. RETURN FEEDBACK LOOP</div>
                   <div className="text-[11px] leading-relaxed">{activeTrans.returnPayload}</div>
                 </div>
               </div>
             </div>
 
-            {/* Bottom Progress & State Badge */}
             <div className="pt-4 mt-4 border-t border-white/10 space-y-2">
               <div className="flex items-center justify-between font-mono text-[11px]">
                 <span className="text-emerald-400 font-bold flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4" />
                   {activeTrans.statusTag}
                 </span>
-                <span className="text-white/50">Scroll Scrubbing Active</span>
+                <span className="text-white/50">Scroll-Driven</span>
               </div>
               <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
                 <div
