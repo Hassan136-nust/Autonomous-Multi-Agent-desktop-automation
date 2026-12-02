@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { ShieldAlert, Sparkles, Sliders, RotateCcw } from "lucide-react";
+import { ShieldAlert, Cpu, Sliders, RotateCcw } from "lucide-react";
 
 interface AgentNodeMetadata {
   id: string;
@@ -441,7 +441,7 @@ export const AgentUniverse3D: React.FC<AgentUniverse3DProps> = ({
       {/* Bottom Status Bar (properly wrapped so nothing ever clips!) */}
       <div className="absolute bottom-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <span className="glass-pill px-3.5 py-1.5 rounded-full font-mono text-[11px] font-semibold text-[#1C1921] flex items-center gap-2">
-          <Sparkles className="w-3.5 h-3.5 text-violet-700" />
+          <Cpu className="w-3.5 h-3.5 text-violet-700" />
           THREE.JS WEBGL · DRAG TO ORBIT · CLICK NODES
         </span>
         <span className="glass-pill px-3.5 py-1.5 rounded-full font-mono text-[11px] font-semibold text-[#585066] flex items-center gap-1.5">

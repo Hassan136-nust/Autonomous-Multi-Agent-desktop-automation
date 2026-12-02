@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
 import { apiFetch } from "@/lib/api";
 import toast from "react-hot-toast";
-import { Play, Sparkles, StopCircle, Terminal } from "lucide-react";
+import { Play, Loader2, StopCircle, Terminal } from "lucide-react";
 
 const MODES = [
   { id: "chief_of_staff", label: "Chief of Staff" },
@@ -105,7 +105,7 @@ export default function WorkflowsPage() {
               disabled={loading}
               className="bg-[#1C1921] text-white px-6 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 hover:bg-[#312B3B] disabled:opacity-50 cursor-pointer"
             >
-              {loading ? <Sparkles className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
               {loading ? "Executing LangGraph ReAct..." : "Launch & Execute Swarm"}
             </button>
 

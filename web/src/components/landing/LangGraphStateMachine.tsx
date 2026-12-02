@@ -10,7 +10,6 @@ import {
   GitBranch,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
   Zap,
 } from "lucide-react";
 
@@ -146,7 +145,7 @@ const TRANSITIONS: TransitionSpec[] = [
     title: "Worker ⇄ Validator Reflection Loop",
     forwardPayload: "EVAL: pytest 22/22 + hallucination scorecard",
     returnPayload: "RETURN LOOP: 9.8/10 PASS sent back to Worker",
-    statusTag: "VALIDATED ✓",
+    statusTag: "VALIDATED",
     color: "#EC4899",
   },
   {
@@ -157,7 +156,7 @@ const TRANSITIONS: TransitionSpec[] = [
     title: "Supervisor ⇄ Risk & Canary Shield",
     forwardPayload: "SCAN: 5-Factor Risk Score + AST + Canary Check",
     returnPayload: "RETURN: Signed HITL Token -> SHA-256 Audit Ledger",
-    statusTag: "GOVERNED ✓",
+    statusTag: "GOVERNED",
     color: "#F59E0B",
   },
 ];
@@ -491,10 +490,10 @@ export const LangGraphStateMachine: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="flex flex-col items-center gap-1 text-purple-300">
-                  <Sparkles className="w-5 h-5 animate-pulse" />
-                  <span className="font-mono text-[10px] font-bold">
-                    {isReturning ? "← RETURN" : "SEND →"}
+                <div className="flex flex-col items-center gap-1.5 text-purple-300">
+                  <ArrowLeftRight className="w-4 h-4" />
+                  <span className="font-mono text-[10px] font-bold tracking-wider">
+                    {isReturning ? "RETURN" : "DISPATCH"}
                   </span>
                 </div>
 
@@ -546,9 +545,9 @@ export const LangGraphStateMachine: React.FC = () => {
                 </span>
                 <span className="text-white/50">Scroll-Driven</span>
               </div>
-              <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+              <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-purple-400 to-emerald-400 transition-all duration-100"
+                  className="h-full bg-white/85 transition-all duration-100"
                   style={{ width: `${Math.max(4, scrollProgress * 100)}%` }}
                 />
               </div>

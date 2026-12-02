@@ -16,7 +16,6 @@ import {
   Play,
   Search,
   ShieldAlert,
-  Sparkles,
   Terminal,
   TrendingUp,
 } from "lucide-react";
@@ -46,7 +45,7 @@ const GUARD_EVENTS: GuardEvent[] = [
     risk: "18/100 Risk",
     status: "Auto-Fixed",
     category: "fixed",
-    fixPreview: "✓ Applied UnitOfWork atomic context guard in Shadow CoW",
+    fixPreview: "APPLIED: UnitOfWork atomic context guard in Shadow CoW",
   },
   {
     id: "e2",
@@ -56,7 +55,7 @@ const GUARD_EVENTS: GuardEvent[] = [
     risk: "98/100 Risk",
     category: "blocked",
     status: "Blocked by AST",
-    fixPreview: "⛔ Denied before desktop shell execution",
+    fixPreview: "DENIED: Blocked before desktop shell execution",
   },
   {
     id: "e3",
@@ -66,7 +65,7 @@ const GUARD_EVENTS: GuardEvent[] = [
     risk: "64/100 Risk",
     category: "blocked",
     status: "Awaiting Gesture",
-    fixPreview: "🖐 Hold Thumbs-Up (1.5s) to approve action",
+    fixPreview: "HITL: Hold Thumbs-Up (1.5s) to approve action",
   },
 ];
 
@@ -196,7 +195,7 @@ export const CapabilitiesBento: React.FC = () => {
   const toggleSlotApproval = (id: string) => {
     setDesktopStates((prev) =>
       prev.map((s) =>
-        s.id === id ? { ...s, state: s.state === "APPROVE" ? "APPROVED ✓" : "APPROVE" } : s
+        s.id === id ? { ...s, state: s.state === "APPROVE" ? "APPROVED" : "APPROVE" } : s
       )
     );
   };
@@ -350,7 +349,7 @@ export const CapabilitiesBento: React.FC = () => {
           <div className="col-span-12 lg:col-span-5 rounded-[30px] bg-[#DDD2EE] text-[#1C1921] p-7 flex flex-col justify-between shadow-xl border border-white/70">
             <div>
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/80 font-mono text-[10px] font-bold tracking-wider text-purple-900 mb-3">
-                <Sparkles className="w-3.5 h-3.5 text-purple-700" />
+                <Terminal className="w-3.5 h-3.5 text-purple-700" />
                 <span>SELF-HEALING WORKER AGENT</span>
               </div>
               <h3 className="text-2xl font-bold tracking-tight">
@@ -403,7 +402,7 @@ export const CapabilitiesBento: React.FC = () => {
                     </span>
                   </div>
                   <span className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold">
-                    {patchStep === 0 ? "SCANNING" : patchStep === 1 ? "PATCHING" : "VERIFIED ✓"}
+                    {patchStep === 0 ? "SCANNING" : patchStep === 1 ? "PATCHING" : "VERIFIED"}
                   </span>
                 </div>
 
@@ -427,17 +426,17 @@ export const CapabilitiesBento: React.FC = () => {
                         {patchStep === 0 ? (
                           <div className="bg-rose-500/20 border-l-2 border-rose-400 px-2 py-1 text-rose-300">
                             <span className="text-rose-400 mr-2">14</span>
-                            return subprocess.run(cmd) # ❌ Error: Unsafe Shell!
+                            return subprocess.run(cmd) # ERROR: Unsafe Shell
                           </div>
                         ) : patchStep === 1 ? (
                           <div className="bg-amber-500/20 border-l-2 border-amber-400 px-2 py-1 text-amber-200 animate-pulse">
                             <span className="text-amber-400 mr-2">14</span>
-                            ⚡ Worker Agent patching with AST Guard...
+                            PATCHING: Worker Agent applying AST Guard...
                           </div>
                         ) : (
                           <div className="bg-emerald-500/20 border-l-2 border-emerald-400 px-2 py-1 text-emerald-300">
                             <span className="text-emerald-400 mr-2">14</span>
-                            + return CommandSafetyParser.analyze(cmd) # ✓ SAFE
+                            + return CommandSafetyParser.analyze(cmd) # SAFE
                           </div>
                         )}
                         <div className="text-slate-400">
@@ -465,15 +464,15 @@ export const CapabilitiesBento: React.FC = () => {
                         )}
                         {patchStep === 1 && (
                           <div className="text-amber-300 space-y-1">
-                            <div>⚡ Agent Worker: Detected broken symbol</div>
+                            <div>PATCHING: Agent Worker detected broken symbol</div>
                             <div className="text-[10px] text-amber-200/80">
-                              Patching tools.py -&gt; CommandSafetyParser.analyze()
+                              Rewriting tools.py -&gt; CommandSafetyParser.analyze()
                             </div>
                           </div>
                         )}
                         {patchStep === 2 && (
                           <div className="text-emerald-400 space-y-1">
-                            <div>✓ 22 passed in 6.49s</div>
+                            <div>PASS: 22 passed in 6.49s</div>
                             <div className="text-[10px] text-emerald-300/80">
                               Audit Ledger updated · Zero regressions
                             </div>
@@ -526,10 +525,10 @@ export const CapabilitiesBento: React.FC = () => {
                 {/* Progress Strip */}
                 <div className="px-4 pb-3 flex items-center justify-between text-[10px] font-mono text-white/50">
                   <span>Shadow CoW: Active</span>
-                  <div className="w-28 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <div className="w-28 h-1 rounded-full bg-white/10 overflow-hidden">
                     <motion.div
                       animate={{ width: patchStep === 0 ? "35%" : patchStep === 1 ? "70%" : "100%" }}
-                      className="h-full bg-gradient-to-r from-purple-400 to-emerald-400"
+                      className="h-full bg-purple-400"
                     />
                   </div>
                 </div>

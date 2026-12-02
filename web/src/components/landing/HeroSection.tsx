@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowUpRight, Compass, ShieldCheck, Activity, Sparkles } from "lucide-react";
+import { ArrowUpRight, Compass, ShieldCheck, Activity } from "lucide-react";
 import { Navbar } from "./Navbar";
 
 const CAPABILITY_TAGS = [
@@ -84,7 +84,7 @@ export const HeroSection: React.FC = () => {
               className="max-w-md text-left md:text-right self-end md:self-auto"
             >
               <div className="inline-flex items-center gap-1.5 glass-pill px-3 py-1 rounded-full text-[11px] font-mono font-semibold text-[#585066] mb-3">
-                <Sparkles className="w-3 h-3 text-[#1C1921]" />
+                <ShieldCheck className="w-3.5 h-3.5 text-[#1C1921]" />
                 HUMAN-IN-THE-LOOP GOVERNANCE
               </div>
               <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-[#1C1921] leading-[1.08]">

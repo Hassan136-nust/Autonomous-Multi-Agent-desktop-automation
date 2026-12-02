@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   ShieldAlert,
   Gauge,
-  Sparkles,
 } from "lucide-react";
 
 if (typeof window !== "undefined") {
@@ -233,7 +232,7 @@ export const AgentSwarmShowcase: React.FC = () => {
       <div className="w-full max-w-7xl mx-auto px-6 mb-4 flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-200/80 text-purple-900 text-xs font-semibold mb-2">
-            <Sparkles className="w-3.5 h-3.5" />
+            <Cpu className="w-3.5 h-3.5" />
             <span>HOW IT WORKS · 7 AUTONOMOUS AGENTS</span>
           </div>
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-light text-[#1C1921] tracking-tight">
@@ -331,9 +330,9 @@ export const AgentSwarmShowcase: React.FC = () => {
                           <span className={m.accent || "text-white font-bold"}>{m.value}</span>
                         </div>
                       ))}
-                      <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden mt-1">
+                      <div className="h-[2px] w-full rounded-full bg-white/10 overflow-hidden mt-1.5">
                         <div
-                          className={`h-full rounded-full bg-gradient-to-r ${agent.barGradient}`}
+                          className="h-full rounded-full bg-purple-400/90"
                           style={{ width: `${agent.progress}%` }}
                         />
                       </div>
@@ -351,9 +350,9 @@ export const AgentSwarmShowcase: React.FC = () => {
                           </span>
                         </div>
                       ))}
-                      <div className="h-1.5 w-full rounded-full bg-[#EBE4F7] overflow-hidden mt-1">
+                      <div className="h-[2px] w-full rounded-full bg-[#EBE4F7] overflow-hidden mt-1.5">
                         <div
-                          className={`h-full rounded-full bg-gradient-to-r ${agent.barGradient}`}
+                          className="h-full rounded-full bg-[#1C1921]/70"
                           style={{ width: `${agent.progress}%` }}
                         />
                       </div>
