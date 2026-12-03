@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
+import { ShadowAndDocsPanel } from "@/components/workspace/ShadowAndDocsPanel";
 import { apiFetch } from "@/lib/api";
 import { useOrrerySocket } from "@/lib/socket";
 import toast from "react-hot-toast";
@@ -179,6 +180,8 @@ export default function WorkflowsPage() {
             </div>
           </div>
         )}
+
+        <ShadowAndDocsPanel />
       </div>
     </div>
   );

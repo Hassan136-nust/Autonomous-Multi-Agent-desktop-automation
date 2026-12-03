@@ -67,6 +67,42 @@ class ShadowWorkspace:
         os.remove(shadow_path)
         return True
 
+    def _safe_rel_path(self, relative_path: str) -> str:
+        clean = os.path.normpath(relative_path).lstrip("\\/")
+        if clean.startswith("..") or os.path.isabs(clean):
+            raise ValueError(f"Unsafe path traversal blocked: {relative_path}")
+        return clean
+
+    def list_staged_diffs(self) -> List[Dict[str, Any]]:
+        """Lists all files currently staged in the shadow overlay with their unified diffs."""
+        staged: List[Dict[str, Any]] = []
+        if not os.path.exists(self.shadow_dir):
+            return staged
+        for root, _, files in os.walk(self.shadow_dir):
+            for fname in files:
+                shadow_path = os.path.join(root, fname)
+                rel = os.path.relpath(shadow_path, self.shadow_dir).replace("\\", "/")
+                live_path = os.path.join(self.base_dir, rel)
+                with open(shadow_path, "r", encoding="utf-8", errors="ignore") as f:
+                    new_content = f.read()
+                old_content = ""
+                if os.path.exists(live_path):
+                    with open(live_path, "r", encoding="utf-8", errors="ignore") as f:
+                        old_content = f.read()
+                diff_lines = list(difflib.unified_diff(
+                    old_content.splitlines(keepends=True),
+                    new_content.splitlines(keepends=True),
+                    fromfile=f"a/{rel}",
+                    tofile=f"b/{rel}",
+                ))
+                staged.append({
+                    "relative_path": rel,
+                    "status": "staged_in_shadow",
+                    "diff": "".join(diff_lines) if diff_lines else "No textual differences",
+                    "is_new_file": not os.path.exists(live_path),
+                })
+        return staged
+
     def discard_shadow(self, relative_path: Optional[str] = None):
         """Discards shadow workspace changes (instant rollback)."""
         if relative_path:
