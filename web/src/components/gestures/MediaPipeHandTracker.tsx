@@ -1,0 +1,235 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import { Camera, Hand, ShieldAlert, CheckCircle2 } from "lucide-react";
+
+export type DetectedGesture = "NONE" | "THUMBS_UP" | "OPEN_PALM";
+
+interface MediaPipeHandTrackerProps {
+  onGestureConfirmed: (gesture: "thumbs_up" | "open_palm") => void;
+}
+
+const HAND_CONNECTIONS: [number, number][] = [
+  [0, 1], [1, 2], [2, 3], [3, 4],
+  [0, 5], [5, 6], [6, 7], [7, 8],
+  [5, 9], [9, 10], [10, 11], [11, 12],
+  [9, 13], [13, 14], [14, 15], [15, 16],
+  [13, 17], [17, 18], [18, 19], [19, 20], [0, 17],
+];
+
+function classifyLandmarks(lm: { x: number; y: number; z: number }[]): DetectedGesture {
+  if (!lm || lm.length < 21) return "NONE";
+
+  const thumbUp = lm[4].y < lm[3].y && lm[3].y < lm[2].y;
+  const indexExtended = lm[8].y < lm[6].y;
+  const middleExtended = lm[12].y < lm[10].y;
+  const ringExtended = lm[16].y < lm[14].y;
+  const pinkyExtended = lm[20].y < lm[18].y;
+
+  // Open Palm: all 4 fingers extended
+  if (indexExtended && middleExtended && ringExtended && pinkyExtended) {
+    return "OPEN_PALM";
+  }
+
+  // Thumbs-Up: thumb pointing up while all 4 fingers curled
+  if (thumbUp && !indexExtended && !middleExtended && !ringExtended && !pinkyExtended) {
+    return "THUMBS_UP";
+  }
+
+  return "NONE";
+}
+
+export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
+  onGestureConfirmed,
+}) => {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [modelReady, setModelReady] = useState(false);
+  const [gesture, setGesture] = useState<DetectedGesture>("NONE");
+  const [dwellPct, setDwellPct] = useState(0);
+  const [statusText, setStatusText] = useState(
+    "Click Enable Webcam to start 21-landmark MediaPipe tracking."
+  );
+
+  const dwellStartRef = useRef<number | null>(null);
+  const lastGestureRef = useRef<DetectedGesture>("NONE");
+  const triggeredRef = useRef<boolean>(false);
+
+  const startTracking = async () => {
+    try {
+      setStatusText("Loading MediaPipe HandLandmarker Wasm...");
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: 640, height: 480 },
+      });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+      setCameraActive(true);
+
+      const { FilesetResolver, HandLandmarker } = await import("@mediapipe/tasks-vision");
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
+      );
+      const landmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+          delegate: "GPU",
+        },
+        runningMode: "VIDEO",
+        numHands: 1,
+      });
+
+      setModelReady(true);
+      setStatusText("MediaPipe Hands Active (21 Landmarks · 1.5s Dwell Gate)");
+
+      let rafId: number;
+      const detectLoop = () => {
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        if (!video || !canvas || video.readyState < 2) {
+          rafId = requestAnimationFrame(detectLoop);
+          return;
+        }
+
+        const ctx = canvas.getContext("2d");
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+
+        const results = landmarker.detectForVideo(video, performance.now());
+        if (ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+          if (results.landmarks && results.landmarks.length > 0) {
+            const lm = results.landmarks[0];
+
+            // Draw skeletal connections
+            ctx.strokeStyle = "#A78BFA";
+            ctx.lineWidth = 2.5;
+            HAND_CONNECTIONS.forEach(([a, b]) => {
+              ctx.beginPath();
+              ctx.moveTo(lm[a].x * canvas.width, lm[a].y * canvas.height);
+              ctx.lineTo(lm[b].x * canvas.width, lm[b].y * canvas.height);
+              ctx.stroke();
+            });
+
+            // Draw all 21 landmarks
+            lm.forEach((pt, idx) => {
+              ctx.beginPath();
+              ctx.arc(pt.x * canvas.width, pt.y * canvas.height, idx === 4 || idx === 8 ? 6 : 4, 0, Math.PI * 2);
+              ctx.fillStyle = idx === 4 || idx === 8 ? "#10B981" : "#FFFFFF";
+              ctx.fill();
+            });
+
+            const detected = classifyLandmarks(lm);
+            setGesture(detected);
+
+            if (detected !== "NONE") {
+              if (lastGestureRef.current !== detected) {
+                lastGestureRef.current = detected;
+                dwellStartRef.current = performance.now();
+                triggeredRef.current = false;
+              } else if (dwellStartRef.current && !triggeredRef.current) {
+                const elapsed = performance.now() - dwellStartRef.current;
+                const requiredMs = detected === "OPEN_PALM" ? 650 : 1500;
+                const pct = Math.min(100, Math.round((elapsed / requiredMs) * 100));
+                setDwellPct(pct);
+                if (elapsed >= requiredMs) {
+                  triggeredRef.current = true;
+                  onGestureConfirmed(detected === "THUMBS_UP" ? "thumbs_up" : "open_palm");
+                }
+              }
+            } else {
+              lastGestureRef.current = "NONE";
+              dwellStartRef.current = null;
+              triggeredRef.current = false;
+              setDwellPct(0);
+            }
+          } else {
+            setGesture("NONE");
+            setDwellPct(0);
+            lastGestureRef.current = "NONE";
+            dwellStartRef.current = null;
+          }
+        }
+
+        rafId = requestAnimationFrame(detectLoop);
+      };
+      rafId = requestAnimationFrame(detectLoop);
+    } catch (err: any) {
+      setStatusText(err?.message || "Webcam or MediaPipe initialization failed.");
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (videoRef.current?.srcObject) {
+        (videoRef.current.srcObject as MediaStream).getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
+
+  return (
+    <div className="glass-card rounded-[28px] p-6 space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs font-mono font-bold text-[#585066]">
+          MEDIAPIPE 21-LANDMARK HAND TRACKER
+        </span>
+        <button
+          onClick={startTracking}
+          className="bg-[#1C1921] text-white px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 cursor-pointer hover:bg-[#312B3B]"
+        >
+          <Camera className="w-3.5 h-3.5" />
+          {cameraActive ? (modelReady ? "21 Landmarks Live" : "Loading Model...") : "Enable Webcam"}
+        </button>
+      </div>
+
+      <div className="relative h-72 rounded-2xl bg-[#0F0C18] overflow-hidden flex items-center justify-center border border-white/60">
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          className={`w-full h-full object-cover ${cameraActive ? "opacity-80" : "hidden"}`}
+        />
+        <canvas
+          ref={canvasRef}
+          className="absolute inset-0 w-full h-full pointer-events-none"
+        />
+
+        {!cameraActive && (
+          <div className="text-center text-slate-400 font-mono text-xs space-y-2">
+            <Hand className="w-8 h-8 mx-auto text-purple-400" />
+            <div>MediaPipe Hands Optical Reticle Standby</div>
+          </div>
+        )}
+
+        <div className="absolute bottom-3 left-3 right-3 bg-black/65 backdrop-blur-md rounded-xl p-2.5 text-white font-mono text-[11px]">
+          <div className="flex justify-between mb-1">
+            <span className="flex items-center gap-1.5">
+              {gesture === "THUMBS_UP" ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              ) : gesture === "OPEN_PALM" ? (
+                <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+              ) : null}
+              GESTURE: {gesture}
+            </span>
+            <span>DWELL: {dwellPct}%</span>
+          </div>
+          <div className="w-full h-1 bg-white/20 rounded-full overflow-hidden">
+            <div
+              className={`h-full transition-all ${
+                gesture === "OPEN_PALM" ? "bg-rose-400" : "bg-purple-400"
+              }`}
+              style={{ width: `${dwellPct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      <p className="text-xs text-[#585066] font-mono">{statusText}</p>
+    </div>
+  );
+};

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
 import { AgentUniverse3D } from "@/components/three/AgentUniverse3D";
 import { apiFetch } from "@/lib/api";
+import { useOrrerySocket } from "@/lib/socket";
 import {
   Activity,
   ArrowUpRight,
@@ -70,6 +71,14 @@ export default function DashboardPage() {
   const [workflows, setWorkflows] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [logs, setLogs] = useState<string[]>(INITIAL_LOGS);
+  const { connected, events } = useOrrerySocket();
+
+  useEffect(() => {
+    if (events.length > 0) {
+      const latest = events[0];
+      setLogs((prev) => [`[${latest.timestamp}] WS: ${latest.event}`, ...prev.slice(0, 14)]);
+    }
+  }, [events]);
 
   useEffect(() => {
     apiFetch<any>("/api/v1/health")
@@ -202,7 +211,7 @@ export default function DashboardPage() {
               </div>
             </div>
             <div className="pt-3 border-t border-white/10 font-mono text-[10px] text-slate-400 flex justify-between">
-              <span>SOCKET.IO BUS: READY</span>
+              <span>SOCKET.IO BUS: {connected ? "CONNECTED" : "STANDBY"}</span>
               <span>AUDIT: SHA-256</span>
             </div>
           </div>

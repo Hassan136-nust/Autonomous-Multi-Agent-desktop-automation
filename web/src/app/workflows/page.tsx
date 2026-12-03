@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
 import { apiFetch } from "@/lib/api";
+import { useOrrerySocket } from "@/lib/socket";
 import toast from "react-hot-toast";
 import { Play, Loader2, StopCircle, Terminal } from "lucide-react";
 
@@ -22,6 +23,7 @@ export default function WorkflowsPage() {
   const [workflow, setWorkflow] = useState<any>(null);
   const [reactOutput, setReactOutput] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const { connected, events } = useOrrerySocket(workflow?.workflow_id);
 
   const handleLaunch = async () => {
     setLoading(true);
@@ -144,10 +146,24 @@ export default function WorkflowsPage() {
             </div>
 
             <div className="bg-[#0F0C18] text-white rounded-[28px] p-6 font-mono text-xs space-y-3 shadow-xl">
-              <div className="flex items-center gap-2 text-violet-300 font-bold">
-                <Terminal className="w-4 h-4" />
-                <span>LANGGRAPH REACT OUTPUT</span>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-violet-300 font-bold">
+                  <Terminal className="w-4 h-4" />
+                  <span>LANGGRAPH REACT + SOCKET.IO STREAM</span>
+                </div>
+                <span className={`text-[10px] px-2 py-0.5 rounded-full ${connected ? "bg-emerald-500/20 text-emerald-300" : "bg-white/10 text-slate-400"}`}>
+                  {connected ? "WS LIVE" : "WS STANDBY"}
+                </span>
               </div>
+              {events.length > 0 && (
+                <div className="space-y-1 max-h-28 overflow-y-auto border-b border-white/10 pb-2">
+                  {events.map((ev, i) => (
+                    <div key={i} className="text-[10px] text-purple-300">
+                      [{ev.timestamp}] {ev.event}
+                    </div>
+                  ))}
+                </div>
+              )}
               {reactOutput ? (
                 <div className="space-y-2">
                   <div className="text-emerald-400">
