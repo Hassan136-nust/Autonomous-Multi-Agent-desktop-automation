@@ -9,6 +9,7 @@ import {
   Workflow,
   ShieldAlert,
   FileCheck2,
+  Settings,
   Home,
 } from "lucide-react";
 
@@ -17,6 +18,7 @@ const NAV_ITEMS = [
   { id: "workflows", label: "Agent Workflows", href: "/workflows", icon: Workflow, badge: "LIVE" },
   { id: "approvals", label: "Gesture & Risk Gate", href: "/approvals", icon: ShieldAlert, badge: "HITL" },
   { id: "audit", label: "SHA-256 Audit Ledger", href: "/audit", icon: FileCheck2 },
+  { id: "settings", label: "Governance & Pairing", href: "/settings", icon: Settings },
 ];
 
 export const HoverSidebar: React.FC = () => {

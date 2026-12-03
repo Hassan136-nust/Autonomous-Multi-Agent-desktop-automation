@@ -24,6 +24,7 @@ from app.api.gestures import router as gestures_router
 from app.api.health import router as health_router
 from app.api.shadow import router as shadow_router
 from app.api.documents import router as documents_router
+from app.api.governance import router as governance_router
 
 
 @asynccontextmanager
@@ -77,6 +78,7 @@ app.include_router(gestures_router, prefix="/api/v1")
 app.include_router(health_router, prefix="/api/v1")
 app.include_router(shadow_router, prefix="/api/v1")
 app.include_router(documents_router, prefix="/api/v1")
+app.include_router(governance_router, prefix="/api/v1")
 
 
 @app.get("/")
