@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { apiFetch } from "@/lib/api";
 import toast from "react-hot-toast";
-import { ArrowRight, Building2, Lock, Mail, ShieldCheck } from "lucide-react";
+import { ArrowRight, Building2, Lock, Mail } from "lucide-react";
 import MoltenMetal from "@/components/ui/MoltenMetal";
 
 interface AuthSlidingShellProps {
@@ -64,7 +64,7 @@ export const AuthSlidingShell: React.FC<AuthSlidingShellProps> = ({ initialMode 
       key="visual-panel"
       layout
       transition={{ type: "spring", stiffness: 220, damping: 26 }}
-      className={`relative p-8 sm:p-10 flex flex-col justify-between overflow-hidden min-h-[480px] ${
+      className={`relative px-8 pt-8 sm:px-10 sm:pt-10 pb-0 flex flex-col justify-between overflow-hidden min-h-[520px] ${
         isSignup ? "lg:order-2" : "lg:order-1"
       }`}
     >
@@ -79,20 +79,15 @@ export const AuthSlidingShell: React.FC<AuthSlidingShellProps> = ({ initialMode 
         <span className="font-bold text-white tracking-tight">HUNTR</span>
       </Link>
 
-      {/* Exact HUNTR login-robot.png floating cleanly over MoltenMetal */}
-      <div className="relative z-10 my-6 flex justify-center items-center">
-        <motion.img
+      {/* Static HUNTR login-robot.png anchored flush to bottom, facing toward the form */}
+      <div className="relative z-10 mt-auto pt-6 flex justify-center items-end">
+        <img
           src="/login-robot.png"
           alt="HUNTR Autonomous Robot"
-          animate={{ y: [0, -12, 0] }}
-          transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
-          className="h-72 sm:h-80 object-contain drop-shadow-[0_24px_50px_rgba(167,139,250,0.45)]"
+          className={`h-[360px] sm:h-[430px] w-auto object-contain object-bottom drop-shadow-[0_24px_50px_rgba(167,139,250,0.45)] transition-transform duration-300 ${
+            isSignup ? "-scale-x-100" : "scale-x-100"
+          }`}
         />
-      </div>
-
-      <div className="relative z-10 bg-black/45 backdrop-blur-md border border-white/20 rounded-2xl p-4 font-mono text-xs text-white flex items-center gap-3">
-        <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
-        <span>Enterprise-Grade Security · Encrypted Session</span>
       </div>
     </motion.div>
   );
