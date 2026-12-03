@@ -3,11 +3,11 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
 import { apiFetch } from "@/lib/api";
 import toast from "react-hot-toast";
 import { ArrowRight, Building2, Lock, Mail, ShieldCheck } from "lucide-react";
 import MoltenMetal from "@/components/ui/MoltenMetal";
+import { AnimatedAuthRobot3D } from "@/components/three/AnimatedAuthRobot3D";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -53,21 +53,8 @@ export default function SignupPage() {
             <span className="font-bold text-white tracking-tight">HUNTR</span>
           </Link>
 
-          <div className="relative z-10 my-8 flex justify-center items-center">
-            <motion.div
-              animate={{ y: [0, -14, 0], rotate: [0, -1.5, 1.5, 0] }}
-              transition={{ duration: 5.5, repeat: Infinity, ease: "easeInOut" }}
-              className="relative"
-            >
-              <div className="absolute -inset-4 rounded-full bg-purple-400/35 blur-2xl animate-pulse" />
-              <div className="w-64 h-64 sm:w-72 sm:h-72 rounded-full overflow-hidden border-[3px] border-white/80 shadow-[0_24px_60px_rgba(124,58,237,0.45)] bg-white relative z-10">
-                <img
-                  src="/agents/agent-supervisor.jpg"
-                  alt="HUNTR Supervisor"
-                  className="w-full h-full object-cover object-top"
-                />
-              </div>
-            </motion.div>
+          <div className="relative z-10 my-4 flex justify-center items-center">
+            <AnimatedAuthRobot3D accentColor={0x38bdf8} />
           </div>
 
           <div className="relative z-10 bg-black/45 backdrop-blur-md border border-white/20 rounded-2xl p-4 font-mono text-xs text-white flex items-center gap-3">
