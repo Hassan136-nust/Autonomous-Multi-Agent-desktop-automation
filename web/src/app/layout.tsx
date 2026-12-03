@@ -18,6 +18,11 @@ export const metadata: Metadata = {
   title: "HUNTR — Human-in-the-Loop Multi-Agent Desktop Automation",
   description:
     "Autonomous multi-agent desktop automation with predictive risk intelligence, 3D spatial observability, and touchless gesture governance.",
+  icons: {
+    icon: "/logo.png",
+    shortcut: "/logo.png",
+    apple: "/logo.png",
+  },
 };
 
 export default function RootLayout({
