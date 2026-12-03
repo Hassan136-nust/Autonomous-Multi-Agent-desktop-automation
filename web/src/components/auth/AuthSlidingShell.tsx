@@ -79,13 +79,13 @@ export const AuthSlidingShell: React.FC<AuthSlidingShellProps> = ({ initialMode 
         <span className="font-bold text-white tracking-tight">HUNTR</span>
       </Link>
 
-      {/* Static HUNTR login-robot.png anchored flush to bottom, facing toward the form */}
-      <div className="relative z-10 mt-auto pt-6 flex justify-center items-end">
+      {/* Full-bleed HUNTR login-robot.png anchored flush to bottom, facing toward the form */}
+      <div className="relative z-10 mt-auto -mx-8 sm:-mx-10 flex justify-center items-end">
         <img
           src="/login-robot.png"
           alt="HUNTR Autonomous Robot"
-          className={`h-[360px] sm:h-[430px] w-auto object-contain object-bottom drop-shadow-[0_24px_50px_rgba(167,139,250,0.45)] transition-transform duration-300 ${
-            isSignup ? "-scale-x-100" : "scale-x-100"
+          className={`h-[440px] sm:h-[520px] w-full object-contain object-bottom drop-shadow-[0_24px_50px_rgba(167,139,250,0.45)] transition-transform duration-300 origin-bottom ${
+            isSignup ? "-scale-x-105 scale-y-105" : "scale-105"
           }`}
         />
       </div>
