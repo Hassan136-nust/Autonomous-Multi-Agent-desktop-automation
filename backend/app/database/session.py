@@ -7,19 +7,26 @@ import os
 from typing import AsyncGenerator
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base
+from sqlalchemy.pool import NullPool
 
 from app.config import settings
 
-# Create directory for local SQLite database if using sqlite
-if "sqlite" in settings.DATABASE_URL:
+is_sqlite = "sqlite" in settings.DATABASE_URL
+if is_sqlite:
     os.makedirs("./data", exist_ok=True)
+
+connect_args = (
+    {"check_same_thread": False}
+    if is_sqlite
+    else {"statement_cache_size": 0}
+)
 
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=settings.DEBUG,
     future=True,
-    # SQLite requires check_same_thread=False for async pools
-    connect_args={"check_same_thread": False} if "sqlite" in settings.DATABASE_URL else {}
+    poolclass=NullPool if not is_sqlite else None,
+    connect_args=connect_args,
 )
 
 AsyncSessionLocal = async_sessionmaker(

@@ -88,7 +88,7 @@ def test_prometheus_metrics_endpoint():
 @pytest.mark.asyncio
 async def test_transactional_outbox_and_uow():
     await init_db()
-    wf_id = f"wf-outbox-{uuid.uuid4()}"
+    wf_id = str(uuid.uuid4())
     wf = await WorkflowPersistenceService.create_workflow_record(
         workflow_id=wf_id, mode="chief_of_staff", goal="Verify outbox atomicity"
     )

@@ -84,3 +84,26 @@ def verify_approval_token(token_str: str) -> bool:
         return True
     except Exception:
         return False
+
+
+def create_jwt_token(subject: str, role: str, tenant_id: str, expires_minutes: int = 30) -> str:
+    """Create a signed HS256 JWT token for HttpOnly cookie storage."""
+    import jwt
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": subject,
+        "role": role,
+        "tenant_id": tenant_id,
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(minutes=expires_minutes)).timestamp()),
+    }
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+def decode_jwt_token(token: str) -> Optional[Dict[str, Any]]:
+    """Verify and decode HS256 JWT token; returns None if invalid or expired."""
+    import jwt
+    try:
+        return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+    except Exception:
+        return None

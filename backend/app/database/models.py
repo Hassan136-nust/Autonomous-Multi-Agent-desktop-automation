@@ -15,13 +15,17 @@ def generate_uuid() -> str:
     return str(uuid.uuid4())
 
 
+def utc_now_naive() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 class Tenant(Base):
     __tablename__ = "tenants"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
     name = Column(String(255), nullable=False)
     plan_tier = Column(String(50), default="pro")  # free, pro, enterprise
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now_naive)
 
     users = relationship("User", back_populates="tenant", cascade="all, delete-orphan")
 
@@ -34,7 +38,7 @@ class User(Base):
     email = Column(String(255), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
     role = Column(String(50), default="operator")  # admin, operator, auditor
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now_naive)
 
     tenant = relationship("Tenant", back_populates="users")
     workflows = relationship("Workflow", back_populates="user")
@@ -51,7 +55,7 @@ class PairedDevice(Base):
     public_key_ed25519 = Column(Text, nullable=True)
     status = Column(String(50), default="pending")  # pending, paired, revoked
     last_heartbeat = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now_naive)
 
     user = relationship("User", back_populates="devices")
 
@@ -67,8 +71,8 @@ class Workflow(Base):
     budget_limit_usd = Column(Float, default=5.00)
     budget_consumed_usd = Column(Float, default=0.00)
     checkpoint_state = Column(JSON, default=dict)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
-    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now_naive)
+    updated_at = Column(DateTime, default=utc_now_naive, onupdate=utc_now_naive)
 
     user = relationship("User", back_populates="workflows")
     tasks = relationship("Task", back_populates="workflow", cascade="all, delete-orphan")
@@ -86,7 +90,7 @@ class Task(Base):
     status = Column(String(50), default="pending")  # pending, running, completed, failed
     dependencies = Column(JSON, default=list)  # list of task_ids
     output_artifacts = Column(JSON, default=dict)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now_naive)
     completed_at = Column(DateTime, nullable=True)
 
     workflow = relationship("Workflow", back_populates="tasks")
@@ -106,7 +110,7 @@ class Action(Base):
     risk_level = Column(String(20), nullable=False)  # low, medium, high, critical
     risk_factors = Column(JSON, nullable=False)
     status = Column(String(50), default="classified")  # auto_allowed, awaiting_approval, approved, rejected, executed, failed
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now_naive)
 
     workflow = relationship("Workflow", back_populates="actions")
     approval = relationship("Approval", back_populates="action", uselist=False, cascade="all, delete-orphan")
@@ -139,7 +143,7 @@ class AuditLedgerEntry(Base):
     payload = Column(JSON, nullable=False)
     prev_hash = Column(String(64), nullable=False)
     hash = Column(String(64), nullable=False)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now_naive)
 
 
 class OutboxEvent(Base):
@@ -151,5 +155,5 @@ class OutboxEvent(Base):
     event_type = Column(String(100), nullable=False)
     payload = Column(JSON, nullable=False)
     status = Column(String(32), default="pending", index=True)  # pending, published, failed
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now_naive)
     published_at = Column(DateTime, nullable=True)

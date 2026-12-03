@@ -73,11 +73,17 @@ export const Navbar: React.FC = () => {
           </div>
         </div>
 
-        {/* Right CTA Pill */}
-        <div className="p-4 sm:p-5 z-20 flex items-center gap-3">
+        {/* Right CTA Pills */}
+        <div className="p-4 sm:p-5 z-20 flex items-center gap-2.5">
+          <Link
+            href="/login"
+            className="glass-pill px-4 py-2 rounded-full text-xs font-semibold text-[#1C1921] hover:bg-white transition-all shadow-sm"
+          >
+            Sign In
+          </Link>
           <Link
             href="/dashboard"
-            className="glass-pill px-4 py-2 rounded-full text-xs font-semibold text-[#1C1921] flex items-center gap-2 hover:bg-white transition-all shadow-sm"
+            className="bg-[#1C1921] text-white px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-2 hover:bg-[#312B3B] transition-all shadow-sm"
           >
             <LayoutDashboard className="w-3.5 h-3.5" />
             <span>Open Console</span>

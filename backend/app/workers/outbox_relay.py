@@ -26,7 +26,7 @@ class OutboxRelayWorker:
             for evt in pending:
                 await event_bus.emit_event(evt.event_type, evt.workflow_id, evt.payload)
                 evt.status = "published"
-                evt.published_at = datetime.now(timezone.utc)
+                evt.published_at = datetime.now(timezone.utc).replace(tzinfo=None)
                 published_count += 1
         return published_count
 
