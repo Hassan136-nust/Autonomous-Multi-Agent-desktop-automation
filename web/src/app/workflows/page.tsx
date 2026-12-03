@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
 import { ShadowAndDocsPanel } from "@/components/workspace/ShadowAndDocsPanel";
 import { apiFetch } from "@/lib/api";
@@ -114,77 +116,96 @@ const SWARM_EDGES: Array<[number, number]> = [
 ];
 
 function FormattedMarkdownBlock({ text }: { text: string }) {
-  const lines = text.split("\n");
   return (
-    <div className="space-y-2.5 text-sm leading-relaxed text-[#1C1921]">
-      {lines.map((raw, i) => {
-        const line = raw.trim();
-        if (!line) return <div key={i} className="h-1" />;
-        if (line.startsWith("### ")) {
-          return (
-            <h4 key={i} className="text-sm font-bold text-[#1C1921] pt-2 border-t border-[#C7B5E2]/30">
-              {line.replace(/^###\s+/, "")}
-            </h4>
-          );
-        }
-        if (line.startsWith("## ") || line.startsWith("# ")) {
-          return (
-            <h3 key={i} className="text-base font-bold text-[#1C1921] pt-2">
-              {line.replace(/^#+\s+/, "")}
-            </h3>
-          );
-        }
-        if (line.startsWith("- ") || line.startsWith("* ")) {
-          return (
-            <div key={i} className="flex items-start gap-2.5 pl-1">
-              <span className="mt-2 w-1.5 h-1.5 rounded-full bg-purple-600 shrink-0" />
-              <span className="text-[#352F40]">{renderInlineBold(line.slice(2))}</span>
+    <div className="text-sm leading-relaxed text-[#352F40] space-y-3">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          h1: ({ children }) => (
+            <h2 className="text-lg font-bold text-[#1C1921] pt-2 pb-1 border-b border-[#C7B5E2]/40">
+              {children}
+            </h2>
+          ),
+          h2: ({ children }) => (
+            <h3 className="text-base font-bold text-[#1C1921] pt-2">{children}</h3>
+          ),
+          h3: ({ children }) => (
+            <h4 className="text-sm font-bold text-[#1C1921] pt-1.5">{children}</h4>
+          ),
+          p: ({ children }) => <p className="text-[#352F40] leading-relaxed">{children}</p>,
+          ul: ({ children }) => <ul className="space-y-1.5 pl-4 list-disc marker:text-purple-600">{children}</ul>,
+          ol: ({ children }) => <ol className="space-y-1.5 pl-5 list-decimal marker:font-mono marker:text-purple-700 marker:font-bold">{children}</ol>,
+          li: ({ children }) => <li className="text-[#352F40] pl-1">{children}</li>,
+          strong: ({ children }) => <strong className="font-semibold text-[#1C1921]">{children}</strong>,
+          em: ({ children }) => <em className="italic text-[#4A4259]">{children}</em>,
+          hr: () => <hr className="my-4 border-[#C7B5E2]/45" />,
+          blockquote: ({ children }) => (
+            <blockquote className="border-l-4 border-purple-500 bg-[#F5F2FA] px-4 py-2.5 rounded-r-xl text-[#352F40] italic">
+              {children}
+            </blockquote>
+          ),
+          a: ({ href, children }) => (
+            <a
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              className="text-purple-700 underline underline-offset-2 hover:text-purple-900 font-medium"
+            >
+              {children}
+            </a>
+          ),
+          code: ({ className, children }) => {
+            const isBlock = Boolean(className);
+            if (isBlock) {
+              return (
+                <code className="block font-mono text-xs text-emerald-300">{children}</code>
+              );
+            }
+            return (
+              <code className="px-1.5 py-0.5 rounded bg-[#EBE4F7] text-[#583996] font-mono text-xs">
+                {children}
+              </code>
+            );
+          },
+          pre: ({ children }) => (
+            <pre className="rounded-xl bg-[#161224] text-emerald-300 p-4 overflow-x-auto text-xs font-mono my-2">
+              {children}
+            </pre>
+          ),
+          table: ({ children }) => (
+            <div className="my-3 w-full overflow-x-auto rounded-2xl border border-[#C7B5E2]/60 bg-white shadow-xs">
+              <table className="w-full border-collapse text-left text-xs sm:text-sm">
+                {children}
+              </table>
             </div>
-          );
-        }
-        if (/^\d+\.\s/.test(line)) {
-          const match = line.match(/^(\d+\.)\s+(.*)$/);
-          return (
-            <div key={i} className="flex items-start gap-2.5 pl-1">
-              <span className="font-mono text-xs font-bold text-purple-700 mt-0.5 shrink-0">
-                {match?.[1]}
-              </span>
-              <span className="text-[#352F40]">{renderInlineBold(match?.[2] || line)}</span>
-            </div>
-          );
-        }
-        return (
-          <p key={i} className="text-[#352F40]">
-            {renderInlineBold(line)}
-          </p>
-        );
-      })}
+          ),
+          thead: ({ children }) => (
+            <thead className="bg-[#EBE4F7] text-[#1C1921] font-semibold border-b border-[#C7B5E2]">
+              {children}
+            </thead>
+          ),
+          tbody: ({ children }) => <tbody className="divide-y divide-[#C7B5E2]/40">{children}</tbody>,
+          tr: ({ children }) => (
+            <tr className="even:bg-[#F5F2FA]/60 hover:bg-purple-50/70 transition-colors">
+              {children}
+            </tr>
+          ),
+          th: ({ children }) => (
+            <th className="px-4 py-2.5 font-semibold text-[#1C1921] whitespace-nowrap">
+              {children}
+            </th>
+          ),
+          td: ({ children }) => (
+            <td className="px-4 py-2.5 text-[#352F40] align-top min-w-[140px]">
+              {children}
+            </td>
+          ),
+        }}
+      >
+        {text}
+      </ReactMarkdown>
     </div>
   );
-}
-
-function renderInlineBold(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  return parts.map((part, idx) => {
-    if (part.startsWith("**") && part.endsWith("**")) {
-      return (
-        <strong key={idx} className="font-semibold text-[#1C1921]">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-    if (part.startsWith("`") && part.endsWith("`")) {
-      return (
-        <code
-          key={idx}
-          className="px-1.5 py-0.5 rounded bg-[#EBE4F7] text-[#583996] font-mono text-xs"
-        >
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return <React.Fragment key={idx}>{part}</React.Fragment>;
-  });
 }
 
 export default function WorkflowsPage() {
@@ -865,7 +886,7 @@ export default function WorkflowsPage() {
                   )}
                 </div>
               ) : (
-                <div className="rounded-2xl bg-white/85 border border-[#C7B5E2]/45 p-5 min-h-[340px] max-h-[460px] overflow-y-auto space-y-4">
+                <div className="rounded-2xl bg-white/85 border border-[#C7B5E2]/45 p-5 min-h-[360px] max-h-[560px] overflow-y-auto overflow-x-hidden space-y-4">
                   {loading && !reactOutput && !stepResult && (
                     <div className="flex flex-col items-center justify-center py-14 text-center gap-3">
                       <Loader2 className="w-7 h-7 animate-spin text-purple-600" />
