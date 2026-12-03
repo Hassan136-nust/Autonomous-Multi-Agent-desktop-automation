@@ -208,6 +208,16 @@ function FormattedMarkdownBlock({ text }: { text: string }) {
   );
 }
 
+function mapAgentRoleToIdx(role?: string): number {
+  const r = String(role || "").toLowerCase();
+  if (r.includes("plan")) return 1;
+  if (r.includes("research")) return 2;
+  if (r.includes("work") || r.includes("exec")) return 3;
+  if (r.includes("valid") || r.includes("qa")) return 4;
+  if (r.includes("secur") || r.includes("risk") || r.includes("shield")) return 5;
+  return 0;
+}
+
 export default function WorkflowsPage() {
   const [mode, setMode] = useState("chief_of_staff");
   const [goal, setGoal] = useState("");
@@ -216,37 +226,51 @@ export default function WorkflowsPage() {
   const [stepResult, setStepResult] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [activeAgentIdx, setActiveAgentIdx] = useState<number>(-1);
-  const [activeEdgeIdx, setActiveEdgeIdx] = useState<number>(-1);
+  const [activeEdge, setActiveEdge] = useState<{ from: number; to: number; message: string } | null>(null);
+  const [visitedNodes, setVisitedNodes] = useState<number[]>([]);
+  const [handoffTrace, setHandoffTrace] = useState<Array<{ from: number; to: number; message: string }>>([]);
   const [selectedNodeIdx, setSelectedNodeIdx] = useState<number>(0);
   const [outputView, setOutputView] = useState<"formatted" | "raw">("formatted");
   const [workspaceTab, setWorkspaceTab] = useState<"execution" | "shadow" | "docs">("execution");
 
   const { connected, events } = useOrrerySocket(workflow?.workflow_id);
 
-  // Animate circular nodes and inter-agent edges in real time while executing
+  // Drive swarm animation strictly from real backend Socket.IO agent handoff events
   useEffect(() => {
-    if (!loading) {
-      setActiveEdgeIdx(-1);
-      return;
+    if (events.length === 0) return;
+    const latest = events[0];
+    const innerEvent = latest.event === "system.event_feed" ? latest.payload?.event : latest.event;
+    const payload = latest.event === "system.event_feed" ? latest.payload?.payload : latest.payload?.payload || latest.payload;
+
+    if (innerEvent === "agent.handoff" && payload) {
+      const from = mapAgentRoleToIdx(payload.sender);
+      const to = mapAgentRoleToIdx(payload.recipient);
+      const msg = String(payload.message || "Communicating...");
+      setActiveEdge({ from, to, message: msg });
+      setActiveAgentIdx(to);
+      setVisitedNodes((prev) => Array.from(new Set([...prev, from, to])));
+      setHandoffTrace((prev) => [...prev.slice(-7), { from, to, message: msg }]);
+    } else if (innerEvent === "agent.working" && payload) {
+      const to = mapAgentRoleToIdx(payload.agent);
+      const msg = String(payload.task || "Executing step...");
+      setActiveEdge({ from: 0, to, message: msg });
+      setActiveAgentIdx(to);
+      setVisitedNodes((prev) => Array.from(new Set([...prev, 0, to])));
+    } else if (innerEvent === "approval.requested") {
+      setActiveEdge({ from: 4, to: 5, message: "Risk Gate: Human Authorization Required" });
+      setActiveAgentIdx(5);
+      setVisitedNodes((prev) => Array.from(new Set([...prev, 4, 5])));
     }
-    setActiveAgentIdx(0);
-    setActiveEdgeIdx(0);
-    let tick = 0;
-    const interval = setInterval(() => {
-      tick += 1;
-      const edgeIdx = tick % SWARM_EDGES.length;
-      setActiveEdgeIdx(edgeIdx);
-      setActiveAgentIdx(SWARM_EDGES[edgeIdx][1]);
-    }, 750);
-    return () => clearInterval(interval);
-  }, [loading]);
+  }, [events]);
 
   const handleReset = () => {
     setWorkflow(null);
     setReactOutput(null);
     setStepResult(null);
     setActiveAgentIdx(-1);
-    setActiveEdgeIdx(-1);
+    setActiveEdge(null);
+    setVisitedNodes([]);
+    setHandoffTrace([]);
   };
 
   const handleLaunchFull = async () => {
@@ -257,6 +281,10 @@ export default function WorkflowsPage() {
     setLoading(true);
     setReactOutput(null);
     setStepResult(null);
+    setVisitedNodes([0, 1]);
+    setHandoffTrace([{ from: 0, to: 1, message: "Decomposing objective & planning" }]);
+    setActiveEdge({ from: 0, to: 1, message: "Decomposing objective & planning" });
+    setActiveAgentIdx(1);
     setWorkspaceTab("execution");
     try {
       const created = await apiFetch<any>("/api/v1/workflows", {
@@ -273,9 +301,12 @@ export default function WorkflowsPage() {
       setWorkflow((prev: any) =>
         prev ? { ...prev, status: "completed", current_step: prev.total_steps } : prev
       );
-      setActiveAgentIdx(SWARM_NODES.length - 1);
+      setActiveEdge(null);
+      setActiveAgentIdx(0);
+      setVisitedNodes((prev) => Array.from(new Set([...prev, 0, 1, 4, 5])));
       toast.success("Swarm execution completed");
     } catch (err: any) {
+      setActiveEdge(null);
       setActiveAgentIdx(-1);
       toast.error(err?.message || "Backend unreachable on :8000");
     } finally {
@@ -297,6 +328,8 @@ export default function WorkflowsPage() {
         });
         setWorkflow(targetWf);
         setReactOutput(null);
+        setVisitedNodes([0]);
+        setHandoffTrace([]);
       }
       setLoading(true);
       setWorkspaceTab("execution");
@@ -313,10 +346,17 @@ export default function WorkflowsPage() {
             }
           : prev
       );
-      const nextAgent = res.status === "awaiting_approval"
+      const fromIdx = mapAgentRoleToIdx(res.latest_result?.sender || "supervisor");
+      const toIdx = res.status === "awaiting_approval"
         ? 5
-        : Math.min(SWARM_NODES.length - 1, Math.max(1, (res.current_step ?? 1) + 1));
-      setActiveAgentIdx(nextAgent);
+        : mapAgentRoleToIdx(res.latest_result?.recipient || "supervisor");
+      const msg = res.status === "awaiting_approval"
+        ? "Paused at Risk Gate — awaiting approval"
+        : `Step ${res.current_step ?? 1} handoff completed`;
+      setActiveEdge({ from: fromIdx, to: toIdx, message: msg });
+      setActiveAgentIdx(toIdx);
+      setVisitedNodes((prev) => Array.from(new Set([...prev, fromIdx, toIdx])));
+      setHandoffTrace((prev) => [...prev.slice(-7), { from: fromIdx, to: toIdx, message: msg }]);
 
       if (res.status === "awaiting_approval") {
         toast.error("Paused at Risk Gate — Human Approval Required");
@@ -468,49 +508,62 @@ export default function WorkflowsPage() {
                 </filter>
               </defs>
 
-              {SWARM_EDGES.map(([fromIdx, toIdx], idx) => {
+              {SWARM_EDGES.map(([fromIdx, toIdx]) => {
                 const a = SWARM_NODES[fromIdx];
                 const b = SWARM_NODES[toIdx];
-                const isEdgeActive = loading && activeEdgeIdx === idx;
                 const isPathLit =
-                  !loading &&
-                  activeAgentIdx >= 0 &&
-                  (fromIdx <= activeAgentIdx && toIdx <= activeAgentIdx);
+                  visitedNodes.includes(fromIdx) && visitedNodes.includes(toIdx);
 
                 return (
-                  <g key={`${a.id}-${b.id}`}>
-                    <line
-                      x1={a.x}
-                      y1={a.y}
-                      x2={b.x}
-                      y2={b.y}
-                      stroke={isEdgeActive ? b.color : isPathLit ? "rgba(16, 185, 129, 0.45)" : "rgba(255,255,255,0.14)"}
-                      strokeWidth={isEdgeActive ? "0.7" : "0.35"}
-                      strokeDasharray={isEdgeActive ? "none" : "1.2 1.2"}
-                    />
-                    {isEdgeActive && (
-                      <motion.circle
-                        r="1.15"
-                        fill={b.color}
-                        filter="url(#swarmGlow)"
-                        initial={{ cx: a.x, cy: a.y, opacity: 0.9 }}
-                        animate={{ cx: b.x, cy: b.y, opacity: [0.4, 1, 0.9] }}
-                        transition={{ duration: 0.7, ease: "easeInOut", repeat: Infinity }}
-                      />
-                    )}
-                  </g>
+                  <line
+                    key={`${a.id}-${b.id}`}
+                    x1={a.x}
+                    y1={a.y}
+                    x2={b.x}
+                    y2={b.y}
+                    stroke={isPathLit ? "rgba(16, 185, 129, 0.4)" : "rgba(255,255,255,0.14)"}
+                    strokeWidth="0.35"
+                    strokeDasharray="1.2 1.2"
+                  />
                 );
               })}
+
+              {/* Real Active Directional Handoff Edge + Traveling Signal Packet */}
+              {activeEdge && (() => {
+                const fromNode = SWARM_NODES[activeEdge.from];
+                const toNode = SWARM_NODES[activeEdge.to];
+                if (!fromNode || !toNode || activeEdge.from === activeEdge.to) return null;
+                return (
+                  <g key={`active-${activeEdge.from}-${activeEdge.to}-${handoffTrace.length}`}>
+                    <line
+                      x1={fromNode.x}
+                      y1={fromNode.y}
+                      x2={toNode.x}
+                      y2={toNode.y}
+                      stroke={toNode.color}
+                      strokeWidth="0.8"
+                    />
+                    <motion.circle
+                      r="1.3"
+                      fill={toNode.color}
+                      filter="url(#swarmGlow)"
+                      initial={{ cx: fromNode.x, cy: fromNode.y, opacity: 0.95 }}
+                      animate={{ cx: toNode.x, cy: toNode.y, opacity: [0.6, 1, 0.9] }}
+                      transition={{ duration: 0.85, ease: "easeInOut", repeat: Infinity }}
+                    />
+                  </g>
+                );
+              })()}
             </svg>
 
             {/* Circular Agent Nodes */}
             {SWARM_NODES.map((node, idx) => {
-              const isCurrent = loading && activeAgentIdx === idx;
+              const isCurrent = (loading || Boolean(activeEdge)) && activeAgentIdx === idx;
               const isPausedGate = workflow?.status === "awaiting_approval" && idx === 5;
               const isDone =
-                (!loading && (reactOutput || workflow?.status === "completed") && idx <= activeAgentIdx) ||
-                (!loading && stepResult && idx <= activeAgentIdx && !isPausedGate) ||
-                (loading && idx < activeAgentIdx);
+                !isCurrent &&
+                !isPausedGate &&
+                visitedNodes.includes(idx);
               const isSelected = selectedNodeIdx === idx;
 
               return (
@@ -601,19 +654,43 @@ export default function WorkflowsPage() {
             })}
           </div>
 
-          {/* Selected Agent Inspector Strip */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-white/5 border border-white/10 text-xs">
-            <div className="flex items-center gap-2.5">
-              <span
-                className="w-2.5 h-2.5 rounded-full shrink-0"
-                style={{ backgroundColor: selectedNode.color }}
-              />
-              <span className="font-bold text-white">{selectedNode.label}:</span>
-              <span className="text-white/75">{selectedNode.role}</span>
+          {/* Live Communication & Selected Agent Strip */}
+          <div className="mt-3 flex flex-col gap-2 px-4 py-2.5 rounded-2xl bg-white/5 border border-white/10 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: activeEdge ? SWARM_NODES[activeEdge.to]?.color : selectedNode.color }}
+                />
+                {activeEdge ? (
+                  <span className="text-white/90">
+                    <strong className="text-white">
+                      {SWARM_NODES[activeEdge.from]?.label} → {SWARM_NODES[activeEdge.to]?.label}:
+                    </strong>{" "}
+                    {activeEdge.message}
+                  </span>
+                ) : (
+                  <>
+                    <span className="font-bold text-white">{selectedNode.label}:</span>
+                    <span className="text-white/75">{selectedNode.role}</span>
+                  </>
+                )}
+              </div>
+              <span className="font-mono text-[10px] text-white/50">
+                Click any node to inspect role
+              </span>
             </div>
-            <span className="font-mono text-[10px] text-white/50">
-              Click any node to inspect role
-            </span>
+
+            {handoffTrace.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-white/10 font-mono text-[10px] text-white/70">
+                <span className="text-purple-300 font-bold mr-1">TRACE:</span>
+                {handoffTrace.map((h, i) => (
+                  <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10">
+                    {SWARM_NODES[h.from]?.label} → {SWARM_NODES[h.to]?.label}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

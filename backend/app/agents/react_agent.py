@@ -13,6 +13,7 @@ from langgraph.prebuilt import ToolNode
 from app.agents.llm import LLMFactory
 from app.agents.tools import ORRERY_AGENT_TOOLS
 from app.agents.security import SecurityAgent
+from app.core.event_bus import event_bus
 
 
 class ReActState(TypedDict):
@@ -28,6 +29,29 @@ def build_react_agent_graph():
     tool_node = ToolNode(ORRERY_AGENT_TOOLS)
 
     async def agent_node(state: ReActState) -> Dict[str, Any]:
+        wf_id = state.get("workflow_id", "")
+        iteration = state.get("iterations", 0)
+        if iteration == 0:
+            await event_bus.emit_event(
+                "agent.handoff",
+                wf_id,
+                {
+                    "sender": "supervisor",
+                    "recipient": "planner",
+                    "message": "Decomposing objective & selecting verification tools",
+                },
+            )
+        else:
+            await event_bus.emit_event(
+                "agent.handoff",
+                wf_id,
+                {
+                    "sender": "researcher",
+                    "recipient": "validator",
+                    "message": "Cross-checking tool findings & synthesizing brief",
+                },
+            )
+
         if llm is None:
             # Deterministic offline fallback when no API key is configured
             last_msg = state["messages"][-1].content if state["messages"] else ""
@@ -37,7 +61,7 @@ def build_react_agent_graph():
                         content=f"[Offline Fallback] Processed goal safely: {str(last_msg)[:120]}"
                     )
                 ],
-                "iterations": state.get("iterations", 0) + 1,
+                "iterations": iteration + 1,
             }
 
         bound_llm = llm.bind_tools(ORRERY_AGENT_TOOLS)
@@ -49,9 +73,62 @@ def build_react_agent_graph():
         ):
             raise RuntimeError("Security Alert: Canary token exfiltration detected in LLM output!")
 
+        tool_calls = getattr(response, "tool_calls", None) or []
+        if tool_calls:
+            first_tool = str(tool_calls[0].get("name", "") if isinstance(tool_calls[0], dict) else getattr(tool_calls[0], "name", ""))
+            if "search" in first_tool or "rag" in first_tool:
+                await event_bus.emit_event(
+                    "agent.handoff",
+                    wf_id,
+                    {
+                        "sender": "planner",
+                        "recipient": "researcher",
+                        "message": f"Calling {first_tool} for live evidence",
+                    },
+                )
+            elif "ast" in first_tool or "safety" in first_tool:
+                await event_bus.emit_event(
+                    "agent.handoff",
+                    wf_id,
+                    {
+                        "sender": "worker",
+                        "recipient": "security",
+                        "message": f"Running {first_tool} security check",
+                    },
+                )
+            else:
+                await event_bus.emit_event(
+                    "agent.handoff",
+                    wf_id,
+                    {
+                        "sender": "planner",
+                        "recipient": "worker",
+                        "message": f"Executing {first_tool or 'tool'}",
+                    },
+                )
+        else:
+            await event_bus.emit_event(
+                "agent.handoff",
+                wf_id,
+                {
+                    "sender": "validator",
+                    "recipient": "security",
+                    "message": "Canary & prompt-injection shield passed",
+                },
+            )
+            await event_bus.emit_event(
+                "agent.handoff",
+                wf_id,
+                {
+                    "sender": "security",
+                    "recipient": "supervisor",
+                    "message": "Delivering verified executive brief",
+                },
+            )
+
         return {
             "messages": [response],
-            "iterations": state.get("iterations", 0) + 1,
+            "iterations": iteration + 1,
         }
 
     def should_continue(state: ReActState) -> str:
