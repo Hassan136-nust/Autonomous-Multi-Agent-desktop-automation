@@ -21,6 +21,7 @@ class ReActState(TypedDict):
     workflow_id: str
     canary_token: str
     iterations: int
+    mode: str
     handoffs: List[Dict[str, str]]
 
 
@@ -32,6 +33,13 @@ def build_react_agent_graph():
     async def agent_node(state: ReActState) -> Dict[str, Any]:
         wf_id = state.get("workflow_id", "")
         iteration = state.get("iterations", 0)
+        mode = state.get("mode", "chief_of_staff")
+        new_handoffs: List[Dict[str, str]] = []
+
+        async def record_handoff(sender: str, recipient: str, message: str):
+            item = {"sender": sender, "recipient": recipient, "message": message}
+            new_handoffs.append(item)
+            await event_bus.emit_event("agent.handoff", wf_id, item)
 
         if llm is None:
             # Deterministic offline fallback when no API key is configured
@@ -43,9 +51,18 @@ def build_react_agent_graph():
                     )
                 ],
                 "iterations": iteration + 1,
+                "handoffs": (state.get("handoffs") or []) + new_handoffs,
             }
 
-        bound_llm = llm.bind_tools(ORRERY_AGENT_TOOLS)
+        # Emit Supervisor -> Planner immediately for specialized workflow modes
+        if iteration == 0 and mode != "chief_of_staff":
+            await record_handoff("supervisor", "planner", f"Routing {mode} objective & selecting tools")
+
+        if iteration == 0 and mode == "deep_research":
+            bound_llm = llm.bind_tools(ORRERY_AGENT_TOOLS, tool_choice="required")
+        else:
+            bound_llm = llm.bind_tools(ORRERY_AGENT_TOOLS)
+
         response = await bound_llm.ainvoke(state["messages"])
 
         # Canary token leak check
@@ -55,15 +72,9 @@ def build_react_agent_graph():
             raise RuntimeError("Security Alert: Canary token exfiltration detected in LLM output!")
 
         tool_calls = getattr(response, "tool_calls", None) or []
-        new_handoffs: List[Dict[str, str]] = []
-
-        async def record_handoff(sender: str, recipient: str, message: str):
-            item = {"sender": sender, "recipient": recipient, "message": message}
-            new_handoffs.append(item)
-            await event_bus.emit_event("agent.handoff", wf_id, item)
 
         if tool_calls:
-            if iteration == 0:
+            if iteration == 0 and mode == "chief_of_staff":
                 await record_handoff("supervisor", "planner", "Decomposing objective & selecting tools")
             first_tool = str(
                 tool_calls[0].get("name", "")
@@ -136,6 +147,7 @@ async def run_react_workflow(workflow_id: str, goal: str, mode: str = "chief_of_
         "workflow_id": workflow_id,
         "canary_token": canary,
         "iterations": 0,
+        "mode": mode,
         "handoffs": [],
     }
 
