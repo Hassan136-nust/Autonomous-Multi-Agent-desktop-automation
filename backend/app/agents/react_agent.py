@@ -31,26 +31,6 @@ def build_react_agent_graph():
     async def agent_node(state: ReActState) -> Dict[str, Any]:
         wf_id = state.get("workflow_id", "")
         iteration = state.get("iterations", 0)
-        if iteration == 0:
-            await event_bus.emit_event(
-                "agent.handoff",
-                wf_id,
-                {
-                    "sender": "supervisor",
-                    "recipient": "planner",
-                    "message": "Decomposing objective & selecting verification tools",
-                },
-            )
-        else:
-            await event_bus.emit_event(
-                "agent.handoff",
-                wf_id,
-                {
-                    "sender": "researcher",
-                    "recipient": "validator",
-                    "message": "Cross-checking tool findings & synthesizing brief",
-                },
-            )
 
         if llm is None:
             # Deterministic offline fallback when no API key is configured
@@ -75,7 +55,21 @@ def build_react_agent_graph():
 
         tool_calls = getattr(response, "tool_calls", None) or []
         if tool_calls:
-            first_tool = str(tool_calls[0].get("name", "") if isinstance(tool_calls[0], dict) else getattr(tool_calls[0], "name", ""))
+            if iteration == 0:
+                await event_bus.emit_event(
+                    "agent.handoff",
+                    wf_id,
+                    {
+                        "sender": "supervisor",
+                        "recipient": "planner",
+                        "message": "Decomposing objective & selecting tools",
+                    },
+                )
+            first_tool = str(
+                tool_calls[0].get("name", "")
+                if isinstance(tool_calls[0], dict)
+                else getattr(tool_calls[0], "name", "")
+            )
             if "search" in first_tool or "rag" in first_tool:
                 await event_bus.emit_event(
                     "agent.handoff",
@@ -106,21 +100,33 @@ def build_react_agent_graph():
                         "message": f"Executing {first_tool or 'tool'}",
                     },
                 )
-        else:
+        elif iteration == 0:
+            # Direct conversational / simple response — handled solely by Supervisor
             await event_bus.emit_event(
                 "agent.handoff",
                 wf_id,
                 {
-                    "sender": "validator",
-                    "recipient": "security",
-                    "message": "Canary & prompt-injection shield passed",
+                    "sender": "supervisor",
+                    "recipient": "supervisor",
+                    "message": "Direct response by Supervisor (no external tools required)",
+                },
+            )
+        else:
+            # Synthesizing & validating after tool execution
+            await event_bus.emit_event(
+                "agent.handoff",
+                wf_id,
+                {
+                    "sender": "researcher",
+                    "recipient": "validator",
+                    "message": "Cross-checking tool evidence & facts",
                 },
             )
             await event_bus.emit_event(
                 "agent.handoff",
                 wf_id,
                 {
-                    "sender": "security",
+                    "sender": "validator",
                     "recipient": "supervisor",
                     "message": "Delivering verified executive brief",
                 },

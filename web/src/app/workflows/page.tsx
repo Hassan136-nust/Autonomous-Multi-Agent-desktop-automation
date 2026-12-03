@@ -281,10 +281,10 @@ export default function WorkflowsPage() {
     setLoading(true);
     setReactOutput(null);
     setStepResult(null);
-    setVisitedNodes([0, 1]);
-    setHandoffTrace([{ from: 0, to: 1, message: "Decomposing objective & planning" }]);
-    setActiveEdge({ from: 0, to: 1, message: "Decomposing objective & planning" });
-    setActiveAgentIdx(1);
+    setVisitedNodes([0]);
+    setHandoffTrace([]);
+    setActiveEdge(null);
+    setActiveAgentIdx(0);
     setWorkspaceTab("execution");
     try {
       const created = await apiFetch<any>("/api/v1/workflows", {
@@ -303,7 +303,6 @@ export default function WorkflowsPage() {
       );
       setActiveEdge(null);
       setActiveAgentIdx(0);
-      setVisitedNodes((prev) => Array.from(new Set([...prev, 0, 1, 4, 5])));
       toast.success("Swarm execution completed");
     } catch (err: any) {
       setActiveEdge(null);
