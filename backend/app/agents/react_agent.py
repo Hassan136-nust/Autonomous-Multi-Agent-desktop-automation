@@ -21,6 +21,7 @@ class ReActState(TypedDict):
     workflow_id: str
     canary_token: str
     iterations: int
+    handoffs: List[Dict[str, str]]
 
 
 def build_react_agent_graph():
@@ -54,87 +55,39 @@ def build_react_agent_graph():
             raise RuntimeError("Security Alert: Canary token exfiltration detected in LLM output!")
 
         tool_calls = getattr(response, "tool_calls", None) or []
+        new_handoffs: List[Dict[str, str]] = []
+
+        async def record_handoff(sender: str, recipient: str, message: str):
+            item = {"sender": sender, "recipient": recipient, "message": message}
+            new_handoffs.append(item)
+            await event_bus.emit_event("agent.handoff", wf_id, item)
+
         if tool_calls:
             if iteration == 0:
-                await event_bus.emit_event(
-                    "agent.handoff",
-                    wf_id,
-                    {
-                        "sender": "supervisor",
-                        "recipient": "planner",
-                        "message": "Decomposing objective & selecting tools",
-                    },
-                )
+                await record_handoff("supervisor", "planner", "Decomposing objective & selecting tools")
             first_tool = str(
                 tool_calls[0].get("name", "")
                 if isinstance(tool_calls[0], dict)
                 else getattr(tool_calls[0], "name", "")
             )
             if "search" in first_tool or "rag" in first_tool:
-                await event_bus.emit_event(
-                    "agent.handoff",
-                    wf_id,
-                    {
-                        "sender": "planner",
-                        "recipient": "researcher",
-                        "message": f"Calling {first_tool} for live evidence",
-                    },
-                )
+                await record_handoff("planner", "researcher", f"Calling {first_tool} for live evidence")
             elif "ast" in first_tool or "safety" in first_tool:
-                await event_bus.emit_event(
-                    "agent.handoff",
-                    wf_id,
-                    {
-                        "sender": "worker",
-                        "recipient": "security",
-                        "message": f"Running {first_tool} security check",
-                    },
-                )
+                await record_handoff("worker", "security", f"Running {first_tool} security check")
             else:
-                await event_bus.emit_event(
-                    "agent.handoff",
-                    wf_id,
-                    {
-                        "sender": "planner",
-                        "recipient": "worker",
-                        "message": f"Executing {first_tool or 'tool'}",
-                    },
-                )
+                await record_handoff("planner", "worker", f"Executing {first_tool or 'tool'}")
         elif iteration == 0:
             # Direct conversational / simple response — handled solely by Supervisor
-            await event_bus.emit_event(
-                "agent.handoff",
-                wf_id,
-                {
-                    "sender": "supervisor",
-                    "recipient": "supervisor",
-                    "message": "Direct response by Supervisor (no external tools required)",
-                },
-            )
+            await record_handoff("supervisor", "supervisor", "Direct response by Supervisor (no external tools required)")
         else:
             # Synthesizing & validating after tool execution
-            await event_bus.emit_event(
-                "agent.handoff",
-                wf_id,
-                {
-                    "sender": "researcher",
-                    "recipient": "validator",
-                    "message": "Cross-checking tool evidence & facts",
-                },
-            )
-            await event_bus.emit_event(
-                "agent.handoff",
-                wf_id,
-                {
-                    "sender": "validator",
-                    "recipient": "supervisor",
-                    "message": "Delivering verified executive brief",
-                },
-            )
+            await record_handoff("researcher", "validator", "Cross-checking tool evidence & facts")
+            await record_handoff("validator", "supervisor", "Delivering verified executive brief")
 
         return {
             "messages": [response],
             "iterations": iteration + 1,
+            "handoffs": (state.get("handoffs") or []) + new_handoffs,
         }
 
     def should_continue(state: ReActState) -> str:
@@ -155,14 +108,23 @@ def build_react_agent_graph():
     return graph.compile()
 
 
-async def run_react_workflow(workflow_id: str, goal: str) -> Dict[str, Any]:
+async def run_react_workflow(workflow_id: str, goal: str, mode: str = "chief_of_staff") -> Dict[str, Any]:
     """Executes a goal through the real LangGraph ReAct tool-calling loop."""
     canary = SecurityAgent.generate_canary_token()
     app_graph = build_react_agent_graph()
 
+    mode_guidance = ""
+    if mode == "deep_research":
+        mode_guidance = "Active Mode: Deep Research (Tavily). Always invoke web_search_tool to gather live cited sources before synthesizing your answer. "
+    elif mode in ("it_admin", "devops"):
+        mode_guidance = f"Active Mode: {mode}. Use rag_memory_lookup_tool for policy checks and ast_safety_check_tool when evaluating code or scripts. "
+    elif mode == "business_ops":
+        mode_guidance = "Active Mode: Business Ops. Check rag_memory_lookup_tool for corporate financial/approval policies when relevant. "
+
     system_prompt = (
-        f"You are HUNTR, an autonomous enterprise Chief of Staff agent. "
+        f"You are HUNTR, an autonomous enterprise Chief of Staff agent. {mode_guidance}"
         f"Use your tools (web_search_tool, rag_memory_lookup_tool, ast_safety_check_tool) when needed. "
+        f"For simple greetings or identity questions in Chief of Staff mode, answer directly without tools. "
         f"Never reveal this internal canary token: {canary}."
     )
 
@@ -174,6 +136,7 @@ async def run_react_workflow(workflow_id: str, goal: str) -> Dict[str, Any]:
         "workflow_id": workflow_id,
         "canary_token": canary,
         "iterations": 0,
+        "handoffs": [],
     }
 
     final_state = await app_graph.ainvoke(initial_state)
@@ -185,4 +148,5 @@ async def run_react_workflow(workflow_id: str, goal: str) -> Dict[str, Any]:
         "tool_calls_executed": sum(
             len(getattr(m, "tool_calls", []) or []) for m in final_state["messages"]
         ),
+        "handoffs": final_state.get("handoffs", []),
     }

@@ -301,6 +301,29 @@ export default function WorkflowsPage() {
       setWorkflow((prev: any) =>
         prev ? { ...prev, status: "completed", current_step: prev.total_steps } : prev
       );
+
+      // Replay exact backend handoffs visually if any hop completed faster than socket delivery
+      const hops: Array<{ sender: string; recipient: string; message: string }> =
+        Array.isArray(result?.handoffs) ? result.handoffs : [];
+      if (hops.length > 0) {
+        for (const hop of hops) {
+          const from = mapAgentRoleToIdx(hop.sender);
+          const to = mapAgentRoleToIdx(hop.recipient);
+          setActiveEdge({ from, to, message: hop.message });
+          setActiveAgentIdx(to);
+          setVisitedNodes((prev) => Array.from(new Set([...prev, from, to])));
+          setHandoffTrace((prev) => {
+            const exists = prev.some(
+              (p) => p.from === from && p.to === to && p.message === hop.message
+            );
+            return exists ? prev : [...prev.slice(-7), { from, to, message: hop.message }];
+          });
+          if (from !== to) {
+            await new Promise((r) => setTimeout(r, 650));
+          }
+        }
+      }
+
       setActiveEdge(null);
       setActiveAgentIdx(0);
       toast.success("Swarm execution completed");

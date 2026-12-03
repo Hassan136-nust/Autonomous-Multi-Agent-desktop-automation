@@ -71,7 +71,7 @@ async def run_workflow_react(workflow_id: str):
     if not state:
         raise HTTPException(status_code=404, detail="Workflow not found")
 
-    result = await run_react_workflow(workflow_id=workflow_id, goal=state.goal)
+    result = await run_react_workflow(workflow_id=workflow_id, goal=state.goal, mode=state.mode)
     state.status = "completed"
     ACTIVE_WORKFLOWS.dec()
     try:
