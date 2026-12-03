@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import React, { useEffect, useMemo, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
 import { ShadowAndDocsPanel } from "@/components/workspace/ShadowAndDocsPanel";
 import { apiFetch } from "@/lib/api";
@@ -9,13 +9,19 @@ import { useOrrerySocket } from "@/lib/socket";
 import toast from "react-hot-toast";
 import {
   Activity,
+  ArrowRight,
   CheckCircle2,
+  Code2,
+  FileText,
+  GitBranch,
   Loader2,
   Play,
+  RotateCcw,
   ShieldAlert,
+  ShieldCheck,
   StepForward,
   StopCircle,
-  Terminal,
+  XCircle,
 } from "lucide-react";
 
 const MODES = [
@@ -26,14 +32,160 @@ const MODES = [
   { id: "devops", label: "DevOps" },
 ];
 
-const PIPELINE_AGENTS = [
-  { id: "supervisor", label: "Supervisor", avatar: "/robot.png", color: "#A855F7" },
-  { id: "planner", label: "Planner", avatar: "/agents/agent-supervisor.jpg", color: "#6366F1" },
-  { id: "researcher", label: "Researcher", avatar: "/agents/agent-researcher.jpg", color: "#0EA5E9" },
-  { id: "worker", label: "Worker", avatar: "/agents/agent-worker.jpg", color: "#10B981" },
-  { id: "validator", label: "Validator", avatar: "/agents/agent-validator.jpg", color: "#EC4899" },
-  { id: "security", label: "Risk & Shield", avatar: "/agents/agent-security.jpg", color: "#F59E0B" },
+interface SwarmNode {
+  id: string;
+  label: string;
+  role: string;
+  avatar: string;
+  color: string;
+  /** Percentage coordinates (0-100) inside the SVG/HTML topology canvas */
+  x: number;
+  y: number;
+}
+
+const SWARM_NODES: SwarmNode[] = [
+  {
+    id: "supervisor",
+    label: "Supervisor",
+    role: "Orchestrates goal decomposition & delegates tasks",
+    avatar: "/robot.png",
+    color: "#A855F7",
+    x: 16,
+    y: 50,
+  },
+  {
+    id: "planner",
+    label: "Planner",
+    role: "Builds multi-step execution DAG & risk classification",
+    avatar: "/agents/agent-supervisor.jpg",
+    color: "#6366F1",
+    x: 36,
+    y: 24,
+  },
+  {
+    id: "researcher",
+    label: "Researcher",
+    role: "Runs Tavily live web search & RAG policy retrieval",
+    avatar: "/agents/agent-researcher.jpg",
+    color: "#0EA5E9",
+    x: 36,
+    y: 76,
+  },
+  {
+    id: "worker",
+    label: "Worker",
+    role: "Executes tools, drafts artifacts & stages Copy-on-Write",
+    avatar: "/agents/agent-worker.jpg",
+    color: "#10B981",
+    x: 62,
+    y: 24,
+  },
+  {
+    id: "validator",
+    label: "Validator",
+    role: "Cross-checks outputs, arithmetic & policy compliance",
+    avatar: "/agents/agent-validator.jpg",
+    color: "#EC4899",
+    x: 62,
+    y: 76,
+  },
+  {
+    id: "security",
+    label: "Risk & Shield",
+    role: "Prompt-injection shield, canary check & human gate",
+    avatar: "/agents/agent-security.jpg",
+    color: "#F59E0B",
+    x: 84,
+    y: 50,
+  },
 ];
+
+const SWARM_EDGES: Array<[number, number]> = [
+  [0, 1], // Supervisor -> Planner
+  [0, 2], // Supervisor -> Researcher
+  [1, 3], // Planner -> Worker
+  [2, 4], // Researcher -> Validator
+  [2, 3], // Researcher -> Worker
+  [1, 2], // Planner <-> Researcher
+  [3, 4], // Worker <-> Validator
+  [3, 5], // Worker -> Risk & Shield
+  [4, 5], // Validator -> Risk & Shield
+  [5, 0], // Risk & Shield -> Supervisor (feedback loop)
+];
+
+function FormattedMarkdownBlock({ text }: { text: string }) {
+  const lines = text.split("\n");
+  return (
+    <div className="space-y-2.5 text-sm leading-relaxed text-[#1C1921]">
+      {lines.map((raw, i) => {
+        const line = raw.trim();
+        if (!line) return <div key={i} className="h-1" />;
+        if (line.startsWith("### ")) {
+          return (
+            <h4 key={i} className="text-sm font-bold text-[#1C1921] pt-2 border-t border-[#C7B5E2]/30">
+              {line.replace(/^###\s+/, "")}
+            </h4>
+          );
+        }
+        if (line.startsWith("## ") || line.startsWith("# ")) {
+          return (
+            <h3 key={i} className="text-base font-bold text-[#1C1921] pt-2">
+              {line.replace(/^#+\s+/, "")}
+            </h3>
+          );
+        }
+        if (line.startsWith("- ") || line.startsWith("* ")) {
+          return (
+            <div key={i} className="flex items-start gap-2.5 pl-1">
+              <span className="mt-2 w-1.5 h-1.5 rounded-full bg-purple-600 shrink-0" />
+              <span className="text-[#352F40]">{renderInlineBold(line.slice(2))}</span>
+            </div>
+          );
+        }
+        if (/^\d+\.\s/.test(line)) {
+          const match = line.match(/^(\d+\.)\s+(.*)$/);
+          return (
+            <div key={i} className="flex items-start gap-2.5 pl-1">
+              <span className="font-mono text-xs font-bold text-purple-700 mt-0.5 shrink-0">
+                {match?.[1]}
+              </span>
+              <span className="text-[#352F40]">{renderInlineBold(match?.[2] || line)}</span>
+            </div>
+          );
+        }
+        return (
+          <p key={i} className="text-[#352F40]">
+            {renderInlineBold(line)}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+function renderInlineBold(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return (
+        <strong key={idx} className="font-semibold text-[#1C1921]">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return (
+        <code
+          key={idx}
+          className="px-1.5 py-0.5 rounded bg-[#EBE4F7] text-[#583996] font-mono text-xs"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
 
 export default function WorkflowsPage() {
   const [mode, setMode] = useState("chief_of_staff");
@@ -43,19 +195,38 @@ export default function WorkflowsPage() {
   const [stepResult, setStepResult] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [activeAgentIdx, setActiveAgentIdx] = useState<number>(-1);
+  const [activeEdgeIdx, setActiveEdgeIdx] = useState<number>(-1);
+  const [selectedNodeIdx, setSelectedNodeIdx] = useState<number>(0);
+  const [outputView, setOutputView] = useState<"formatted" | "raw">("formatted");
   const [workspaceTab, setWorkspaceTab] = useState<"execution" | "shadow" | "docs">("execution");
 
   const { connected, events } = useOrrerySocket(workflow?.workflow_id);
 
-  // Animate active agent traversal while backend executes live
+  // Animate circular nodes and inter-agent edges in real time while executing
   useEffect(() => {
-    if (!loading) return;
+    if (!loading) {
+      setActiveEdgeIdx(-1);
+      return;
+    }
     setActiveAgentIdx(0);
+    setActiveEdgeIdx(0);
+    let tick = 0;
     const interval = setInterval(() => {
-      setActiveAgentIdx((prev) => (prev < PIPELINE_AGENTS.length - 1 ? prev + 1 : 2));
-    }, 850);
+      tick += 1;
+      const edgeIdx = tick % SWARM_EDGES.length;
+      setActiveEdgeIdx(edgeIdx);
+      setActiveAgentIdx(SWARM_EDGES[edgeIdx][1]);
+    }, 750);
     return () => clearInterval(interval);
   }, [loading]);
+
+  const handleReset = () => {
+    setWorkflow(null);
+    setReactOutput(null);
+    setStepResult(null);
+    setActiveAgentIdx(-1);
+    setActiveEdgeIdx(-1);
+  };
 
   const handleLaunchFull = async () => {
     if (!goal.trim()) {
@@ -72,15 +243,17 @@ export default function WorkflowsPage() {
         body: JSON.stringify({ mode, goal: goal.trim() }),
       });
       setWorkflow(created);
-      setActiveAgentIdx(1);
 
       const result = await apiFetch<any>(
         `/api/v1/workflows/${created.workflow_id}/run-react`,
         { method: "POST" }
       );
       setReactOutput(result);
-      setActiveAgentIdx(PIPELINE_AGENTS.length - 1);
-      toast.success("Execution completed");
+      setWorkflow((prev: any) =>
+        prev ? { ...prev, status: "completed", current_step: prev.total_steps } : prev
+      );
+      setActiveAgentIdx(SWARM_NODES.length - 1);
+      toast.success("Swarm execution completed");
     } catch (err: any) {
       setActiveAgentIdx(-1);
       toast.error(err?.message || "Backend unreachable on :8000");
@@ -92,7 +265,7 @@ export default function WorkflowsPage() {
   const handleStepDAG = async () => {
     try {
       let targetWf = workflow;
-      if (!targetWf) {
+      if (!targetWf || targetWf.goal !== goal.trim() || targetWf.status === "completed" || targetWf.status === "stopped") {
         if (!goal.trim()) {
           toast.error("Enter a goal first");
           return;
@@ -102,20 +275,60 @@ export default function WorkflowsPage() {
           body: JSON.stringify({ mode, goal: goal.trim() }),
         });
         setWorkflow(targetWf);
+        setReactOutput(null);
       }
       setLoading(true);
+      setWorkspaceTab("execution");
       const res = await apiFetch<any>(`/api/v1/workflows/${targetWf.workflow_id}/step`, {
         method: "POST",
       });
       setStepResult(res);
-      setActiveAgentIdx((prev) => Math.min(PIPELINE_AGENTS.length - 1, Math.max(0, prev + 1)));
+      setWorkflow((prev: any) =>
+        prev
+          ? {
+              ...prev,
+              status: res.status ?? prev.status,
+              current_step: res.current_step ?? prev.current_step,
+            }
+          : prev
+      );
+      const nextAgent = res.status === "awaiting_approval"
+        ? 5
+        : Math.min(SWARM_NODES.length - 1, Math.max(1, (res.current_step ?? 1) + 1));
+      setActiveAgentIdx(nextAgent);
+
       if (res.status === "awaiting_approval") {
         toast.error("Paused at Risk Gate — Human Approval Required");
       } else {
-        toast.success(`Step ${res.current_step ?? ""} executed`);
+        toast.success(`Step ${res.current_step ?? ""} of ${res.total_steps ?? ""} executed`);
       }
     } catch (err: any) {
       toast.error(err?.message || "Step execution failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApprovalDecision = async (decision: "approved" | "rejected") => {
+    if (!workflow?.workflow_id) return;
+    setLoading(true);
+    try {
+      const res = await apiFetch<any>(`/api/v1/approvals/${workflow.workflow_id}/decide`, {
+        method: "POST",
+        body: JSON.stringify({
+          decision,
+          reason: decision === "approved" ? "Approved by operator in console" : "Rejected at Risk Gate",
+        }),
+      });
+      setStepResult((prev: any) => ({ ...(prev || {}), ...res, status: res.status || decision }));
+      setWorkflow((prev: any) => (prev ? { ...prev, status: res.status || decision } : prev));
+      if (decision === "approved") {
+        toast.success("Action approved — continuing execution");
+      } else {
+        toast.error("Action rejected — workflow halted");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Approval decision failed");
     } finally {
       setLoading(false);
     }
@@ -130,11 +343,23 @@ export default function WorkflowsPage() {
       });
       setLoading(false);
       setActiveAgentIdx(-1);
+      setWorkflow((prev: any) => (prev ? { ...prev, status: "stopped" } : prev));
       toast.error("Emergency stop triggered");
     } catch {
       toast.error("Stop signal failed");
     }
   };
+
+  const latestFormattedText = useMemo(() => {
+    if (reactOutput?.output) return String(reactOutput.output);
+    const findings = stepResult?.latest_result?.payload?.findings;
+    if (Array.isArray(findings) && findings.length > 0) {
+      return findings.join("\n\n");
+    }
+    return "";
+  }, [reactOutput, stepResult]);
+
+  const selectedNode = SWARM_NODES[selectedNodeIdx] ?? SWARM_NODES[0];
 
   return (
     <div className="min-h-screen bg-[#F5F2FA] pl-24 pr-6 py-6">
@@ -153,6 +378,15 @@ export default function WorkflowsPage() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {workflow && (
+              <button
+                onClick={handleReset}
+                className="glass-pill px-3.5 py-1.5 rounded-full text-xs font-semibold text-[#585066] hover:text-[#1C1921] flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                New Run
+              </button>
+            )}
             <span
               className={`glass-pill px-3.5 py-1.5 rounded-full font-mono text-[11px] font-bold flex items-center gap-2 ${
                 connected ? "text-emerald-700" : "text-[#585066]"
@@ -168,71 +402,197 @@ export default function WorkflowsPage() {
           </div>
         </header>
 
-        {/* 1. Live Animated 6-Robot Execution Pipeline */}
+        {/* 1. Connected Circular Swarm Topology */}
         <div className="rounded-[30px] bg-[#161224] text-white p-6 shadow-2xl border border-white/15 overflow-hidden">
-          <div className="flex items-center justify-between mb-5 font-mono text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4 font-mono text-[11px]">
             <span className="text-purple-300 font-bold flex items-center gap-2">
               <Activity className={`w-4 h-4 ${loading ? "animate-pulse text-emerald-400" : ""}`} />
-              LIVE AGENT EXECUTION PIPELINE
+              INTER-AGENT SWARM TOPOLOGY
             </span>
-            <span className="text-white/60">
+            <span className="px-3 py-1 rounded-full bg-white/10 text-white/80">
               {loading
-                ? `EXECUTING: ${PIPELINE_AGENTS[Math.max(0, activeAgentIdx)]?.label.toUpperCase()}`
-                : reactOutput
-                ? "EXECUTION COMPLETE"
-                : stepResult?.status === "awaiting_approval"
-                ? "PAUSED AT RISK GATE"
+                ? `TRANSMITTING: ${SWARM_NODES[Math.max(0, activeAgentIdx)]?.label.toUpperCase()}`
+                : workflow?.status === "awaiting_approval"
+                ? "PAUSED · RISK GATE APPROVAL"
+                : reactOutput || workflow?.status === "completed"
+                ? "SWARM EXECUTION COMPLETE"
+                : stepResult
+                ? `STEP ${stepResult.current_step ?? 1}/${stepResult.total_steps ?? 3} · ${String(stepResult.status || "ACTIVE").toUpperCase()}`
                 : "IDLE · READY FOR GOAL"}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 items-center">
-            {PIPELINE_AGENTS.map((ag, idx) => {
-              const isCurrent = loading && activeAgentIdx === idx;
-              const isDone =
-                (!loading && reactOutput && idx <= activeAgentIdx) ||
-                (loading && idx < activeAgentIdx);
-              return (
-                <motion.div
-                  key={ag.id}
-                  animate={{
-                    scale: isCurrent ? 1.07 : 1,
-                    opacity: activeAgentIdx === -1 || isCurrent || isDone ? 1 : 0.45,
-                  }}
-                  className={`relative rounded-2xl p-3 border flex flex-col items-center text-center transition-all ${
-                    isCurrent
-                      ? "bg-white/15 border-purple-400 shadow-[0_0_24px_rgba(168,85,247,0.35)]"
-                      : isDone
-                      ? "bg-white/10 border-emerald-400/50"
-                      : "bg-white/5 border-white/10"
-                  }`}
-                >
-                  {isCurrent && (
-                    <span
-                      className="absolute -inset-1 rounded-[18px] border-2 border-dashed animate-spin pointer-events-none"
-                      style={{ borderColor: ag.color, animationDuration: "6s" }}
+          {/* Interactive Connected Circle Graph */}
+          <div
+            className="relative w-full h-[300px] sm:h-[320px] rounded-2xl border border-white/10 overflow-hidden"
+            style={{
+              backgroundImage:
+                "radial-gradient(rgba(199, 181, 226, 0.14) 1px, transparent 1px)",
+              backgroundSize: "22px 22px",
+            }}
+          >
+            {/* SVG Connections & Traveling Signal Packets */}
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              className="absolute inset-0 w-full h-full pointer-events-none"
+            >
+              <defs>
+                <filter id="swarmGlow" x="-50%" y="-50%" width="200%" height="200%">
+                  <feGaussianBlur stdDeviation="0.9" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+
+              {SWARM_EDGES.map(([fromIdx, toIdx], idx) => {
+                const a = SWARM_NODES[fromIdx];
+                const b = SWARM_NODES[toIdx];
+                const isEdgeActive = loading && activeEdgeIdx === idx;
+                const isPathLit =
+                  !loading &&
+                  activeAgentIdx >= 0 &&
+                  (fromIdx <= activeAgentIdx && toIdx <= activeAgentIdx);
+
+                return (
+                  <g key={`${a.id}-${b.id}`}>
+                    <line
+                      x1={a.x}
+                      y1={a.y}
+                      x2={b.x}
+                      y2={b.y}
+                      stroke={isEdgeActive ? b.color : isPathLit ? "rgba(16, 185, 129, 0.45)" : "rgba(255,255,255,0.14)"}
+                      strokeWidth={isEdgeActive ? "0.7" : "0.35"}
+                      strokeDasharray={isEdgeActive ? "none" : "1.2 1.2"}
                     />
-                  )}
-                  <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-white/70 bg-white mb-2">
-                    <img
-                      src={ag.avatar}
-                      alt={ag.label}
-                      className="w-full h-full object-cover object-top"
-                    />
-                  </div>
-                  <div className="text-xs font-bold text-white">{ag.label}</div>
-                  <div className="font-mono text-[9px] mt-0.5">
-                    {isCurrent ? (
-                      <span className="text-purple-300 font-bold">ACTIVE</span>
-                    ) : isDone ? (
-                      <span className="text-emerald-400 font-bold">DONE</span>
-                    ) : (
-                      <span className="text-white/40">STANDBY</span>
+                    {isEdgeActive && (
+                      <motion.circle
+                        r="1.15"
+                        fill={b.color}
+                        filter="url(#swarmGlow)"
+                        initial={{ cx: a.x, cy: a.y, opacity: 0.9 }}
+                        animate={{ cx: b.x, cy: b.y, opacity: [0.4, 1, 0.9] }}
+                        transition={{ duration: 0.7, ease: "easeInOut", repeat: Infinity }}
+                      />
                     )}
+                  </g>
+                );
+              })}
+            </svg>
+
+            {/* Circular Agent Nodes */}
+            {SWARM_NODES.map((node, idx) => {
+              const isCurrent = loading && activeAgentIdx === idx;
+              const isPausedGate = workflow?.status === "awaiting_approval" && idx === 5;
+              const isDone =
+                (!loading && (reactOutput || workflow?.status === "completed") && idx <= activeAgentIdx) ||
+                (!loading && stepResult && idx <= activeAgentIdx && !isPausedGate) ||
+                (loading && idx < activeAgentIdx);
+              const isSelected = selectedNodeIdx === idx;
+
+              return (
+                <button
+                  key={node.id}
+                  type="button"
+                  onClick={() => setSelectedNodeIdx(idx)}
+                  style={{ left: `${node.x}%`, top: `${node.y}%` }}
+                  className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center group cursor-pointer focus:outline-none"
+                >
+                  <motion.div
+                    animate={{
+                      scale: isCurrent || isPausedGate ? 1.14 : isSelected ? 1.06 : 1,
+                    }}
+                    transition={{ type: "spring", stiffness: 260, damping: 20 }}
+                    className="relative"
+                  >
+                    {/* Pulse aura for active node */}
+                    {(isCurrent || isPausedGate) && (
+                      <motion.span
+                        animate={{ scale: [1, 1.45], opacity: [0.65, 0] }}
+                        transition={{ duration: 1.4, repeat: Infinity, ease: "easeOut" }}
+                        className="absolute inset-0 rounded-full pointer-events-none"
+                        style={{
+                          border: `2px solid ${isPausedGate ? "#F59E0B" : node.color}`,
+                        }}
+                      />
+                    )}
+
+                    {/* Rotating orbital ring */}
+                    {isCurrent && (
+                      <span
+                        className="absolute -inset-1.5 rounded-full border-2 border-dashed animate-spin pointer-events-none"
+                        style={{ borderColor: node.color, animationDuration: "5s" }}
+                      />
+                    )}
+
+                    {/* Circular Avatar */}
+                    <div
+                      className="w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden bg-white transition-all"
+                      style={{
+                        borderWidth: "3px",
+                        borderStyle: "solid",
+                        borderColor: isPausedGate
+                          ? "#F59E0B"
+                          : isCurrent
+                          ? node.color
+                          : isDone
+                          ? "#10B981"
+                          : isSelected
+                          ? "#C7B5E2"
+                          : "rgba(255,255,255,0.4)",
+                        boxShadow: isCurrent
+                          ? `0 0 24px ${node.color}88`
+                          : isDone
+                          ? "0 0 14px rgba(16,185,129,0.4)"
+                          : "0 4px 12px rgba(0,0,0,0.4)",
+                      }}
+                    >
+                      <img
+                        src={node.avatar}
+                        alt={node.label}
+                        className="w-full h-full object-cover object-top"
+                      />
+                    </div>
+                  </motion.div>
+
+                  {/* Node Label & Live State */}
+                  <div className="mt-1.5 px-2.5 py-0.5 rounded-full bg-[#161224]/90 border border-white/15 backdrop-blur-sm flex items-center gap-1.5 shadow">
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{
+                        backgroundColor: isPausedGate
+                          ? "#F59E0B"
+                          : isCurrent
+                          ? node.color
+                          : isDone
+                          ? "#10B981"
+                          : "rgba(255,255,255,0.35)",
+                      }}
+                    />
+                    <span className="text-[11px] font-semibold text-white whitespace-nowrap">
+                      {node.label}
+                    </span>
                   </div>
-                </motion.div>
+                </button>
               );
             })}
+          </div>
+
+          {/* Selected Agent Inspector Strip */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-white/5 border border-white/10 text-xs">
+            <div className="flex items-center gap-2.5">
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ backgroundColor: selectedNode.color }}
+              />
+              <span className="font-bold text-white">{selectedNode.label}:</span>
+              <span className="text-white/75">{selectedNode.role}</span>
+            </div>
+            <span className="font-mono text-[10px] text-white/50">
+              Click any node to inspect role
+            </span>
           </div>
         </div>
 
@@ -292,7 +652,7 @@ export default function WorkflowsPage() {
             <button
               onClick={handleStepDAG}
               disabled={loading}
-              className="glass-pill px-5 py-2.5 rounded-full text-xs font-semibold text-[#1C1921] flex items-center gap-2 hover:bg-white cursor-pointer"
+              className="glass-pill px-5 py-2.5 rounded-full text-xs font-semibold text-[#1C1921] flex items-center gap-2 hover:bg-white disabled:opacity-50 cursor-pointer"
             >
               <StepForward className="w-4 h-4" />
               Step-by-Step Risk Gate
@@ -310,110 +670,292 @@ export default function WorkflowsPage() {
           </div>
         </div>
 
-        {/* 3. Workspace Tabs: Execution & DAG | Shadow Diffs | Knowledge RAG */}
-        <div className="flex gap-2">
+        {/* Human-in-the-Loop Risk Gate Banner (active when step pauses at risky action) */}
+        <AnimatePresence>
+          {workflow?.status === "awaiting_approval" && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="rounded-[24px] bg-amber-50 border border-amber-300 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
+            >
+              <div className="flex items-start gap-3">
+                <ShieldAlert className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <h3 className="text-sm font-bold text-amber-950">
+                    Risk Gate Triggered — Human Authorization Required
+                  </h3>
+                  <p className="text-xs text-amber-800 mt-1">
+                    {stepResult?.pending_approval?.description ||
+                      "A high-impact write or external action is paused awaiting your sign-off."}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => handleApprovalDecision("approved")}
+                  disabled={loading}
+                  className="bg-emerald-600 text-white px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 hover:bg-emerald-700 cursor-pointer"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  Approve Step
+                </button>
+                <button
+                  onClick={() => handleApprovalDecision("rejected")}
+                  disabled={loading}
+                  className="bg-rose-600 text-white px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 hover:bg-rose-700 cursor-pointer"
+                >
+                  <XCircle className="w-4 h-4" />
+                  Reject
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* 3. Workspace Tabs */}
+        <div className="flex flex-wrap gap-2">
           {[
             { id: "execution", label: "Live Output & DAG" },
             { id: "shadow", label: "Shadow Workspace Diffs" },
             { id: "docs", label: "Knowledge Base (RAG)" },
-          ].map((t) => (
+          ].map((tab) => (
             <button
-              key={t.id}
-              onClick={() => setWorkspaceTab(t.id as any)}
-              className={`px-4 py-2 rounded-full font-mono text-xs font-bold transition-all cursor-pointer ${
-                workspaceTab === t.id
+              key={tab.id}
+              onClick={() => setWorkspaceTab(tab.id as any)}
+              className={`px-5 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                workspaceTab === tab.id
                   ? "bg-[#1C1921] text-white"
-                  : "glass-pill text-[#585066] hover:text-[#1C1921]"
+                  : "glass-pill text-[#585066] hover:bg-white"
               }`}
             >
-              {t.label}
+              {tab.label}
             </button>
           ))}
         </div>
 
-        {workspaceTab === "execution" && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Real Planned DAG & Risk Verdict */}
-            <div className="glass-card rounded-[28px] p-6 space-y-4">
-              <div className="flex items-center justify-between text-xs font-mono font-bold text-[#585066]">
-                <span>EXECUTION DAG ({workflow?.total_steps || 0} STEPS)</span>
-                {stepResult?.risk_verdict && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 flex items-center gap-1">
-                    <ShieldAlert className="w-3 h-3" />
-                    RISK: {stepResult.risk_verdict.risk_score}/100
+        {/* 4. Tab Content */}
+        {workspaceTab === "execution" ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Left: Execution Plan DAG */}
+            <div className="lg:col-span-5 glass-card rounded-[28px] p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-xs font-mono font-bold text-[#585066] uppercase tracking-wider flex items-center gap-2">
+                  <GitBranch className="w-4 h-4 text-purple-600" />
+                  Execution DAG ({workflow?.plan_dag?.length || 0} steps)
+                </h2>
+                {workflow?.workflow_id && (
+                  <span className="font-mono text-[10px] text-[#585066]">
+                    ID: {workflow.workflow_id.slice(0, 8)}
                   </span>
                 )}
               </div>
 
-              {!workflow ? (
-                <div className="text-xs font-mono text-[#585066] py-12 text-center bg-white/50 rounded-2xl border border-dashed border-[#C7B5E2]">
-                  Enter a goal above and click Launch to generate a live execution DAG.
+              {!workflow?.plan_dag ? (
+                <div className="text-sm text-[#585066] py-12 text-center border border-dashed border-[#C7B5E2] rounded-2xl">
+                  Launch a swarm or run a step to generate the real-time execution DAG.
                 </div>
               ) : (
-                <div className="space-y-2.5">
-                  {(workflow.plan_dag || []).map((step: any, i: number) => (
-                    <div
-                      key={i}
-                      className="bg-white/85 border border-[#C7B5E2]/40 rounded-2xl p-3.5 text-xs"
-                    >
-                      <div className="flex justify-between font-mono font-semibold text-[#1C1921]">
-                        <span>STEP {i + 1} · {step.agent?.toUpperCase()}</span>
-                        <span className="text-purple-700">{step.operation}</span>
+                <div className="space-y-3">
+                  {workflow.plan_dag.map((step: any, i: number) => {
+                    const currentStepNum = workflow.current_step ?? 0;
+                    const isCompleted =
+                      workflow.status === "completed" || i + 1 <= currentStepNum;
+                    const isCurrentStep =
+                      !isCompleted &&
+                      workflow.status === "awaiting_approval" &&
+                      i + 1 === currentStepNum + 1;
+
+                    return (
+                      <div
+                        key={step.step_number || i}
+                        className={`p-4 rounded-2xl border transition-all ${
+                          isCompleted
+                            ? "bg-emerald-50/70 border-emerald-200"
+                            : isCurrentStep
+                            ? "bg-amber-50/80 border-amber-300"
+                            : "bg-white/80 border-[#C7B5E2]/40"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="font-mono text-[11px] font-bold text-[#1C1921] flex items-center gap-1.5">
+                            {isCompleted ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                            ) : isCurrentStep ? (
+                              <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
+                            ) : null}
+                            STEP {step.step_number || i + 1} · {step.assigned_agent}
+                          </span>
+                          <span
+                            className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                              step.risk_level === "write" || step.risk_level === "destructive"
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-purple-100 text-purple-700"
+                            }`}
+                          >
+                            {step.risk_level || "read"}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#585066]">{step.description}</p>
                       </div>
-                      <p className="text-[#585066] mt-1">{step.description}</p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
 
-            {/* Real-Time Terminal & AI Result */}
-            <div className="bg-[#0F0C18] text-white rounded-[28px] p-6 font-mono text-xs space-y-4 shadow-xl">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-purple-300 font-bold">
-                  <Terminal className="w-4 h-4" />
-                  <span>LIVE AGENT OUTPUT</span>
+            {/* Right: Formatted Executive Result Brief */}
+            <div className="lg:col-span-7 glass-card rounded-[28px] p-6 flex flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-purple-600" />
+                  <h2 className="text-xs font-mono font-bold text-[#585066] uppercase tracking-wider">
+                    Agent Intelligence &amp; Results
+                  </h2>
                 </div>
-                {reactOutput && (
-                  <span className="text-emerald-400 flex items-center gap-1 text-[11px]">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    {reactOutput.iterations} iters · {reactOutput.tool_calls_executed} tool calls
-                  </span>
-                )}
+
+                <div className="flex items-center gap-2">
+                  {latestFormattedText && (
+                    <button
+                      onClick={() => setWorkspaceTab("shadow")}
+                      className="px-3 py-1 rounded-full bg-[#EBE4F7] hover:bg-purple-200 text-[11px] font-semibold text-[#583996] cursor-pointer"
+                    >
+                      Stage to Shadow
+                    </button>
+                  )}
+                  <div className="flex rounded-full bg-[#EBE4F7] p-0.5">
+                    <button
+                      onClick={() => setOutputView("formatted")}
+                      className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                        outputView === "formatted"
+                          ? "bg-[#1C1921] text-white"
+                          : "text-[#585066]"
+                      }`}
+                    >
+                      Formatted
+                    </button>
+                    <button
+                      onClick={() => setOutputView("raw")}
+                      className={`px-3 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
+                        outputView === "raw"
+                          ? "bg-[#1C1921] text-white"
+                          : "text-[#585066]"
+                      }`}
+                    >
+                      <Code2 className="w-3 h-3" />
+                      Telemetry
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              {events.length > 0 && (
-                <div className="space-y-1 max-h-24 overflow-y-auto border-b border-white/10 pb-2">
-                  {events.map((ev, i) => (
-                    <div key={i} className="text-[10px] text-purple-300">
-                      [{ev.timestamp}] {ev.event}
+              {outputView === "raw" ? (
+                <div className="rounded-2xl bg-[#161224] text-emerald-300 p-4 font-mono text-xs h-[340px] overflow-y-auto space-y-3">
+                  {events.slice(0, 10).map((ev, i) => (
+                    <div key={i} className="text-purple-300 border-b border-white/10 pb-1">
+                      [{ev.timestamp || new Date().toLocaleTimeString()}] {ev.event}
                     </div>
                   ))}
+                  {(reactOutput || stepResult) ? (
+                    <pre className="whitespace-pre-wrap text-white/90 leading-relaxed">
+                      {JSON.stringify(reactOutput || stepResult, null, 2)}
+                    </pre>
+                  ) : (
+                    <p className="text-white/40">No telemetry recorded yet.</p>
+                  )}
                 </div>
-              )}
-
-              {reactOutput ? (
-                <div className="whitespace-pre-wrap text-slate-200 leading-relaxed max-h-80 overflow-y-auto">
-                  {reactOutput.output}
-                </div>
-              ) : stepResult ? (
-                <pre className="whitespace-pre-wrap text-slate-200 text-[11px] max-h-80 overflow-y-auto">
-                  {JSON.stringify(stepResult, null, 2)}
-                </pre>
               ) : (
-                <div className="text-slate-400 py-10 text-center">
-                  Real-time Groq + Tavily output will stream here upon launch.
+                <div className="rounded-2xl bg-white/85 border border-[#C7B5E2]/45 p-5 min-h-[340px] max-h-[460px] overflow-y-auto space-y-4">
+                  {loading && !reactOutput && !stepResult && (
+                    <div className="flex flex-col items-center justify-center py-14 text-center gap-3">
+                      <Loader2 className="w-7 h-7 animate-spin text-purple-600" />
+                      <p className="text-sm font-medium text-[#1C1921]">
+                        Agents are collaborating &amp; verifying tools...
+                      </p>
+                      <p className="text-xs text-[#585066]">
+                        Currently active: {SWARM_NODES[Math.max(0, activeAgentIdx)]?.label}
+                      </p>
+                    </div>
+                  )}
+
+                  {!loading && !reactOutput && !stepResult && (
+                    <div className="flex flex-col items-center justify-center py-14 text-center text-[#585066] text-sm">
+                      Enter a goal above and click <strong>Launch &amp; Execute Swarm</strong> for a full synthesized report, or <strong>Step-by-Step Risk Gate</strong> to inspect each handoff.
+                    </div>
+                  )}
+
+                  {/* Full ReAct Formatted Output */}
+                  {reactOutput && (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-[#C7B5E2]/35">
+                        <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Verified Output
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full bg-[#EBE4F7] text-[#583996] text-[11px] font-mono font-semibold">
+                          {reactOutput.iterations ?? 1} Reasoning Loops
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full bg-[#EBE4F7] text-[#583996] text-[11px] font-mono font-semibold">
+                          {reactOutput.tool_calls_executed ?? 0} Tool Calls
+                        </span>
+                      </div>
+                      <FormattedMarkdownBlock text={String(reactOutput.output || "")} />
+                    </div>
+                  )}
+
+                  {/* Step-by-Step Handoff Formatted Card */}
+                  {!reactOutput && stepResult && (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#C7B5E2]/35">
+                        <div className="flex items-center gap-2 text-xs font-mono font-bold text-[#1C1921]">
+                          <span className="px-2.5 py-1 rounded-full bg-purple-100 text-purple-800">
+                            {stepResult.latest_result?.sender || "orchestrator"}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 text-[#585066]" />
+                          <span className="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800">
+                            {stepResult.latest_result?.recipient || "chief_of_staff"}
+                          </span>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-mono font-bold">
+                          STEP {stepResult.current_step ?? 1} / {stepResult.total_steps ?? 3}
+                        </span>
+                      </div>
+
+                      {Array.isArray(stepResult.latest_result?.payload?.findings) ? (
+                        <div className="space-y-3">
+                          <h3 className="text-xs font-mono font-bold uppercase text-[#585066]">
+                            Synthesized Step Findings
+                          </h3>
+                          {stepResult.latest_result.payload.findings.map((finding: string, idx: number) => (
+                            <div
+                              key={idx}
+                              className="p-4 rounded-xl bg-[#F5F2FA] border border-[#C7B5E2]/40 text-sm text-[#1C1921] leading-relaxed"
+                            >
+                              <FormattedMarkdownBlock text={finding} />
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <FormattedMarkdownBlock
+                          text={
+                            stepResult.latest_result?.payload?.summary ||
+                            stepResult.message ||
+                            "Step executed cleanly."
+                          }
+                        />
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
           </div>
+        ) : (
+          <ShadowAndDocsPanel
+            activeTab={workspaceTab === "shadow" ? "shadow" : "docs"}
+            latestOutput={latestFormattedText}
+          />
         )}
-
-        {workspaceTab === "shadow" && (
-          <ShadowAndDocsPanel activeTab="shadow" latestOutput={reactOutput?.output} />
-        )}
-
-        {workspaceTab === "docs" && <ShadowAndDocsPanel activeTab="docs" />}
       </div>
     </div>
   );
