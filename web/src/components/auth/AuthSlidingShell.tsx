@@ -16,7 +16,7 @@ interface AuthSlidingShellProps {
 export const AuthSlidingShell: React.FC<AuthSlidingShellProps> = ({ initialMode }) => {
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
-  const [organizationName, setOrganizationName] = useState("Orrery Workspace");
+  const [organizationName, setOrganizationName] = useState("HUNTR Workspace");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -154,7 +154,7 @@ export const AuthSlidingShell: React.FC<AuthSlidingShellProps> = ({ initialMode 
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="operator@orrery.ai"
+                  placeholder="operator@huntr.ai"
                   className="w-full text-sm bg-transparent focus:outline-none text-[#1C1921]"
                 />
               </div>

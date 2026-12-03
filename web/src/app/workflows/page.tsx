@@ -7,7 +7,7 @@ import remarkGfm from "remark-gfm";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
 import { ShadowAndDocsPanel } from "@/components/workspace/ShadowAndDocsPanel";
 import { apiFetch } from "@/lib/api";
-import { useOrrerySocket } from "@/lib/socket";
+import { useHuntrSocket } from "@/lib/socket";
 import toast from "react-hot-toast";
 import {
   Activity,
@@ -233,7 +233,7 @@ export default function WorkflowsPage() {
   const [outputView, setOutputView] = useState<"formatted" | "raw">("formatted");
   const [workspaceTab, setWorkspaceTab] = useState<"execution" | "shadow" | "docs">("execution");
 
-  const { connected, events } = useOrrerySocket(workflow?.workflow_id);
+  const { connected, events } = useHuntrSocket(workflow?.workflow_id);
 
   // Drive swarm animation strictly from real backend Socket.IO agent handoff events
   useEffect(() => {

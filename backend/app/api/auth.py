@@ -31,7 +31,7 @@ _FAILED_LOGINS: Dict[str, Tuple[int, float]] = {}
 class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
-    organization_name: str = Field(default="Orrery Workspace", min_length=2, max_length=120)
+    organization_name: str = Field(default="HUNTR Workspace", min_length=2, max_length=120)
 
 
 class LoginRequest(BaseModel):

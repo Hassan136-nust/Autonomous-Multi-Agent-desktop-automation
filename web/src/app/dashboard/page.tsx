@@ -5,7 +5,7 @@ import Link from "next/link";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
 import { AgentUniverse3D } from "@/components/three/AgentUniverse3D";
 import { apiFetch } from "@/lib/api";
-import { useOrrerySocket } from "@/lib/socket";
+import { useHuntrSocket } from "@/lib/socket";
 import {
   Activity,
   ArrowUpRight,
@@ -31,7 +31,7 @@ export default function DashboardPage() {
   const [auditEntries, setAuditEntries] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [logs, setLogs] = useState<string[]>([]);
-  const { connected, events } = useOrrerySocket();
+  const { connected, events } = useHuntrSocket();
 
   useEffect(() => {
     apiFetch<any>("/api/v1/health")

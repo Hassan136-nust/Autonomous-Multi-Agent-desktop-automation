@@ -11,7 +11,7 @@ export interface LiveSocketEvent {
   timestamp: string;
 }
 
-export function useOrrerySocket(workflowId?: string) {
+export function useHuntrSocket(workflowId?: string) {
   const socketRef = useRef<Socket | null>(null);
   const [connected, setConnected] = useState(false);
   const [events, setEvents] = useState<LiveSocketEvent[]>([]);

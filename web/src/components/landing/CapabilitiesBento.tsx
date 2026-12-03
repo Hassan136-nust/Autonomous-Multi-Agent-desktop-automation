@@ -397,7 +397,7 @@ export const CapabilitiesBento: React.FC = () => {
                       {devMode === "diff"
                         ? "tools.py — VS Code Shadow"
                         : devMode === "terminal"
-                        ? "bash — orrery-runner"
+                        ? "bash — huntr-runner"
                         : "desktop-companion — X:412 Y:288"}
                     </span>
                   </div>

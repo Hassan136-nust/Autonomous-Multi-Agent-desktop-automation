@@ -23,8 +23,8 @@ class TaskQueueManager:
     for zero-config local development and testing.
     """
 
-    STREAM_KEY = "orrery:tasks:stream"
-    DLQ_KEY = "orrery:tasks:dlq"
+    STREAM_KEY = "huntr:tasks:stream"
+    DLQ_KEY = "huntr:tasks:dlq"
 
     def __init__(self, max_concurrency: int = 8, max_retries: int = 3) -> None:
         self.max_concurrency = max_concurrency
