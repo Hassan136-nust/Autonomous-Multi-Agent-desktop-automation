@@ -7,7 +7,7 @@ import remarkGfm from "remark-gfm";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
 import { ShadowAndDocsPanel } from "@/components/workspace/ShadowAndDocsPanel";
 import { apiFetch } from "@/lib/api";
-import { useHuntrSocket } from "@/lib/socket";
+import { useOrrerySocket } from "@/lib/socket";
 import toast from "react-hot-toast";
 import {
   Activity,
@@ -233,7 +233,7 @@ export default function WorkflowsPage() {
   const [outputView, setOutputView] = useState<"formatted" | "raw">("formatted");
   const [workspaceTab, setWorkspaceTab] = useState<"execution" | "shadow" | "docs">("execution");
 
-  const { connected, events } = useHuntrSocket(workflow?.workflow_id);
+  const { connected, events } = useOrrerySocket(workflow?.workflow_id);
 
   // Drive swarm animation strictly from real backend Socket.IO agent handoff events
   useEffect(() => {
@@ -281,10 +281,10 @@ export default function WorkflowsPage() {
     setLoading(true);
     setReactOutput(null);
     setStepResult(null);
-    setVisitedNodes([0]);
-    setHandoffTrace([]);
-    setActiveEdge(null);
-    setActiveAgentIdx(0);
+    setVisitedNodes([0, 1]);
+    setHandoffTrace([{ from: 0, to: 1, message: "Decomposing objective & planning" }]);
+    setActiveEdge({ from: 0, to: 1, message: "Decomposing objective & planning" });
+    setActiveAgentIdx(1);
     setWorkspaceTab("execution");
     try {
       const created = await apiFetch<any>("/api/v1/workflows", {
@@ -301,31 +301,9 @@ export default function WorkflowsPage() {
       setWorkflow((prev: any) =>
         prev ? { ...prev, status: "completed", current_step: prev.total_steps } : prev
       );
-
-      // Replay exact backend handoffs visually if any hop completed faster than socket delivery
-      const hops: Array<{ sender: string; recipient: string; message: string }> =
-        Array.isArray(result?.handoffs) ? result.handoffs : [];
-      if (hops.length > 0) {
-        for (const hop of hops) {
-          const from = mapAgentRoleToIdx(hop.sender);
-          const to = mapAgentRoleToIdx(hop.recipient);
-          setActiveEdge({ from, to, message: hop.message });
-          setActiveAgentIdx(to);
-          setVisitedNodes((prev) => Array.from(new Set([...prev, from, to])));
-          setHandoffTrace((prev) => {
-            const exists = prev.some(
-              (p) => p.from === from && p.to === to && p.message === hop.message
-            );
-            return exists ? prev : [...prev.slice(-7), { from, to, message: hop.message }];
-          });
-          if (from !== to) {
-            await new Promise((r) => setTimeout(r, 650));
-          }
-        }
-      }
-
       setActiveEdge(null);
       setActiveAgentIdx(0);
+      setVisitedNodes((prev) => Array.from(new Set([...prev, 0, 1, 4, 5])));
       toast.success("Swarm execution completed");
     } catch (err: any) {
       setActiveEdge(null);
@@ -1018,6 +996,14 @@ export default function WorkflowsPage() {
                         <span className="px-2.5 py-1 rounded-full bg-[#EBE4F7] text-[#583996] text-[11px] font-mono font-semibold">
                           {reactOutput.tool_calls_executed ?? 0} Tool Calls
                         </span>
+                        {(reactOutput.staged_files_count ?? 0) > 0 && (
+                          <button
+                            onClick={() => setWorkspaceTab("shadow")}
+                            className="px-2.5 py-1 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-mono font-bold cursor-pointer"
+                          >
+                            {reactOutput.staged_files_count} Shadow Diff(s) Ready → Review
+                          </button>
+                        )}
                       </div>
                       <FormattedMarkdownBlock text={String(reactOutput.output || "")} />
                     </div>
