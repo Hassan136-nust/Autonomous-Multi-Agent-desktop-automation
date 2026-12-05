@@ -29,5 +29,14 @@ if __name__ == "__main__":
         host=settings.HOST,
         port=settings.PORT,
         reload=settings.DEBUG,
+        reload_excludes=[
+            ".shadow_overlay/*",
+            "**/.shadow_overlay/*",
+            ".shadow_backups/*",
+            "**/.shadow_backups/*",
+            "shadow_workspaces/*",
+            "sandbox/*",
+            "tests/*",
+        ],
         log_level="info"
     )

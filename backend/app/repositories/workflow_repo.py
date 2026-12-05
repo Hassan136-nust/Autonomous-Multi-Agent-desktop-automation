@@ -28,7 +28,7 @@ class WorkflowRepository(BaseRepository[Workflow]):
     async def list_active(self, limit: int = 50) -> List[Workflow]:
         stmt = (
             select(Workflow)
-            .where(Workflow.status.in_(["created", "planned", "executing", "awaiting_approval"]))
+            .where(Workflow.status.in_(["created", "planned", "executing", "awaiting_input", "awaiting_approval"]))
             .order_by(Workflow.created_at.desc())
             .limit(limit)
         )

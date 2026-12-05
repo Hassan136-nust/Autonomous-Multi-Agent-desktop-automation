@@ -60,10 +60,10 @@ class WorkspaceErrorScanner:
                 })
                 continue
 
-            # 1. Python real AST syntax parser
+            # 1. Python real AST syntax parser & genuine risky call scan (no string false positives)
             if lower.endswith(".py"):
                 try:
-                    ast.parse(src, filename=rel)
+                    tree = ast.parse(src, filename=rel)
                 except SyntaxError as err:
                     ln = int(err.lineno or 1)
                     diagnostics.append({
@@ -76,23 +76,30 @@ class WorkspaceErrorScanner:
                         "message": err.msg or "Python syntax error",
                         "snippet": cls._extract_snippet(full_path, ln),
                     })
+                    tree = None
 
-                # Risky call scan (non-blocking warning for Coding/Testing review)
-                for idx, line in enumerate(src.splitlines(), start=1):
-                    stripped = line.strip()
-                    if stripped.startswith("#"):
-                        continue
-                    if "eval(" in stripped or "shell=True" in stripped:
-                        diagnostics.append({
-                            "id": f"sec:{rel}:{idx}",
-                            "file": rel,
-                            "line": idx,
-                            "col": 1,
-                            "severity": "warning",
-                            "tool": "security_lint",
-                            "message": "Potentially unsafe dynamic execution (eval or shell=True)",
-                            "snippet": stripped[:160],
-                        })
+                if tree is not None:
+                    for node in ast.walk(tree):
+                        if isinstance(node, ast.Call):
+                            fn_name = node.func.id if isinstance(node.func, ast.Name) else ""
+                            has_shell_true = any(
+                                kw.arg == "shell"
+                                and isinstance(kw.value, ast.Constant)
+                                and kw.value.value is True
+                                for kw in node.keywords
+                            )
+                            if fn_name == "eval" or has_shell_true:
+                                ln = int(getattr(node, "lineno", 1))
+                                diagnostics.append({
+                                    "id": f"sec:{rel}:{ln}",
+                                    "file": rel,
+                                    "line": ln,
+                                    "col": int(getattr(node, "col_offset", 0)) + 1,
+                                    "severity": "warning",
+                                    "tool": "security_lint",
+                                    "message": "Dynamic call detected (eval() or shell=True)",
+                                    "snippet": cls._extract_snippet(full_path, ln),
+                                })
 
             # 2. JSON syntax parser
             elif lower.endswith(".json"):

@@ -822,11 +822,57 @@ class ChiefOfStaffOrchestrator:
                 error_files.append(f)
 
         chosen_file = target_file
-        if not chosen_file and user_input:
+        search_text = f"{user_input or ''} {state.goal}".strip().replace("\\", "/")
+        if not chosen_file and search_text:
+            tokens = [t.strip(".,:;!?`'\"()") for t in search_text.split()]
             for candidate in scan.get("files", []):
-                if candidate in user_input or _os.path.basename(candidate) in user_input:
+                cand_norm = candidate.replace("\\", "/")
+                if any(
+                    tok and (cand_norm == tok or cand_norm.endswith(f"/{tok}") or _os.path.basename(cand_norm) == tok)
+                    for tok in tokens
+                ):
                     chosen_file = candidate
                     break
+
+        goal_lower = state.goal.lower().strip()
+        is_question = any(
+            goal_lower.startswith(p)
+            for p in ("what is", "whats in", "what's in", "explain", "show me", "summarize", "describe")
+        )
+        if is_question and chosen_file and not require_clarification and user_input is None:
+            try:
+                read_q = FilesystemService.safe_read_text(project_root, chosen_file, max_bytes=16000)
+            except PermissionError as exc:
+                return {"error": str(exc)}
+            src_text = read_q.get("content", "")
+            summary_lines = [f"File: {chosen_file} ({len(src_text.splitlines())} lines)"]
+            if chosen_file.endswith(".py") and src_text:
+                import ast as _ast
+                try:
+                    mod = _ast.parse(src_text)
+                    classes = [n.name for n in mod.body if isinstance(n, _ast.ClassDef)]
+                    funcs = [n.name for n in mod.body if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef))]
+                    doc = _ast.get_docstring(mod) or ""
+                    if doc:
+                        summary_lines.append(f"Docstring: {doc.strip()[:280]}")
+                    if classes:
+                        summary_lines.append(f"Classes: {', '.join(classes)}")
+                    if funcs:
+                        summary_lines.append(f"Top-level functions: {', '.join(funcs)}")
+                except SyntaxError as syn:
+                    summary_lines.append(f"SyntaxError on line {syn.lineno}: {syn.msg}")
+            summary_lines.append("\n--- Source Preview ---\n" + src_text[:3000])
+            explanation = "\n".join(summary_lines)
+            state.status = "completed"
+            state.artifacts["explanation"] = explanation
+            await self.persist_state(state)
+            return {
+                "status": "explained",
+                "workflow_id": workflow_id,
+                "project_root": project_root,
+                "target_file": chosen_file,
+                "explanation": explanation,
+            }
 
         needs_input = (
             user_input is None

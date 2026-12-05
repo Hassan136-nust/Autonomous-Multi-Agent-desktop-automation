@@ -371,6 +371,12 @@ function renderFixState(res) {
 
   clarifyBox.style.display = "none";
   diffBox.style.display = "none";
+  if (res.status === "explained") {
+    const diagHeader = document.getElementById("diagHeader");
+    if (diagHeader) diagHeader.textContent = `EXPLANATION: ${res.target_file || "WORKSPACE"}`;
+    if (diagBox) diagBox.textContent = res.explanation || "No details available.";
+    return;
+  }
   if (diagBox) {
     diagBox.textContent = JSON.stringify(res, null, 2);
   }
