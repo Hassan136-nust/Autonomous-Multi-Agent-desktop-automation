@@ -60,10 +60,12 @@
     <header class="top-shell-bar glass-card">
       <div class="top-shell-left">
         <span class="tag-pill" id="activeScreenBadge">COMPANION HUB</span>
+        <span id="activeProjectPill" class="tag-pill" style="background: #fff; color: #1C1921;">NO PROJECT</span>
         <span id="backendStatusPill" class="status-badge status-warn">CHECKING BACKEND...</span>
         <span id="topPairPill" class="status-badge status-warn">UNPAIRED DEVICE</span>
       </div>
       <div class="top-shell-right">
+        <button id="btnOpenFolderTop" class="btn btn-glass">Open Folder</button>
         <button id="btnBackToHud" class="btn btn-glass" data-route="hud">Companion Hub</button>
         <button id="btnOpenCamera" class="btn btn-plum" data-route="/approvals">Live Camera</button>
         <button id="btnQuickPairTop" class="btn btn-dark">Auto-Pair PC</button>
@@ -115,6 +117,41 @@
               <div style="font-size: 14px; font-weight: 700; margin-top: 4px;">Audit &amp; 600-Action Evals</div>
               <div class="muted" style="margin-top: 4px;">SHA-256 chain verification &amp; Risk F1 scorecard charts.</div>
             </button>
+          </div>
+
+          <!-- Antigravity-Style Opened Project Explorer & Real Error Scanner (Slice A) -->
+          <div class="glass-card card" style="display: flex; flex-direction: column; gap: 14px;">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
+              <div>
+                <span class="section-label">SLICE A · LOCAL CODEBASE WORKSPACE &amp; REAL ERROR DETECTOR</span>
+                <h3 class="card-title">Open Any PC Folder &amp; Scan AST / Syntax / Pytest / TSC Errors</h3>
+              </div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <button id="btnPickFolder" class="btn btn-dark">Open Project Folder...</button>
+                <button id="btnScanStatic" class="btn btn-plum">Scan Code Errors</button>
+                <button id="btnScanCompilers" class="btn btn-glass">Scan + Pytest / TSC</button>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <input id="inputFolderPath" class="input-pill" placeholder="Opened folder path (e.g. C:\D Data\HCI\sandbox)..." style="flex: 1;" />
+              <button id="btnLoadPath" class="btn btn-glass">Load Path</button>
+            </div>
+
+            <div class="grid-2">
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div class="section-label" id="fileTreeHeader">WORKSPACE FILES (0)</div>
+                <div id="fileTreeList" class="mono-box" style="max-height: 230px; display: flex; flex-direction: column; gap: 4px;">
+                  Click "Open Project Folder..." above to pick any folder on your PC cleanly (secrets &amp; node_modules auto-excluded).
+                </div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div class="section-label" id="diagHeader">FILE PREVIEW &amp; DIAGNOSTICS</div>
+                <div id="diagBox" class="mono-box" style="max-height: 230px;">
+                  Ready. Click any file on the left to inspect or run "Scan Code Errors" to find Python AST syntax, JSON, credential, and test errors.
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="grid-2">

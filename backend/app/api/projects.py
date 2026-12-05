@@ -4,17 +4,22 @@ Projects & Scoped Workspace Registry API Router (Phase 1)
 """
 
 import os
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Request
+from typing import Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit_ledger import audit_ledger
+from app.core.event_bus import event_bus
 from app.core.security import decode_jwt_token
 from app.database.models import Project
 from app.database.session import get_db
+from app.execution.error_scanner import WorkspaceErrorScanner
+from app.execution.filesystem import FilesystemService
 
 router = APIRouter(prefix="/projects", tags=["Projects & Workspace Scoping"])
+ACTIVE_PROJECT_STATE: Dict[str, Optional[str]] = {"project_id": None}
 
 
 class CreateProjectRequest(BaseModel):
@@ -23,6 +28,22 @@ class CreateProjectRequest(BaseModel):
     repo_url: Optional[str] = Field(default=None, max_length=500)
     policy_profile: str = Field(default="default-zero-trust", max_length=100)
     allowed_commands: List[str] = Field(default_factory=lambda: ["pytest", "git status", "ls"])
+
+
+class ScanErrorsRequest(BaseModel):
+    run_compilers: bool = Field(default=False, description="Also run pytest --collect-only / tsc --noEmit")
+
+
+def _serialize_project(p: Project) -> Dict[str, object]:
+    return {
+        "id": p.id,
+        "name": p.name,
+        "root_path": p.root_path,
+        "repo_url": p.repo_url,
+        "policy_profile": p.policy_profile,
+        "allowed_commands": p.allowed_commands or [],
+        "tenant_id": p.tenant_id,
+    }
 
 
 def _extract_tenant_id(request: Request) -> Optional[str]:
@@ -58,21 +79,30 @@ async def list_projects(request: Request, db: AsyncSession = Depends(get_db)):
         await db.refresh(default_proj)
         scoped = [default_proj]
 
+    if not ACTIVE_PROJECT_STATE["project_id"] and scoped:
+        ACTIVE_PROJECT_STATE["project_id"] = scoped[0].id
+
     return {
         "total": len(scoped),
-        "projects": [
-            {
-                "id": p.id,
-                "name": p.name,
-                "root_path": p.root_path,
-                "repo_url": p.repo_url,
-                "policy_profile": p.policy_profile,
-                "allowed_commands": p.allowed_commands or [],
-                "tenant_id": p.tenant_id,
-            }
-            for p in scoped
-        ],
+        "active_project_id": ACTIVE_PROJECT_STATE["project_id"],
+        "projects": [_serialize_project(p) for p in scoped],
     }
+
+
+@router.get("/active")
+async def get_active_project(request: Request, db: AsyncSession = Depends(get_db)):
+    """Returns the currently active workspace project synced across Desktop & Web."""
+    active_id = ACTIVE_PROJECT_STATE["project_id"]
+    if active_id:
+        row = (await db.execute(select(Project).where(Project.id == active_id))).scalar_one_or_none()
+        if row:
+            return {"active_project": _serialize_project(row)}
+    listed = await list_projects(request, db)
+    projs = listed.get("projects") or []
+    first = projs[0] if projs else None
+    if first:
+        ACTIVE_PROJECT_STATE["project_id"] = str(first["id"])
+    return {"active_project": first}
 
 
 @router.post("")
@@ -93,6 +123,15 @@ async def create_project(
         raise HTTPException(status_code=400, detail="System directories cannot be registered as project roots")
 
     tenant_id = _extract_tenant_id(request)
+    existing = (
+        await db.execute(select(Project).where(Project.root_path == clean_root))
+    ).scalar_one_or_none()
+    if existing and existing.tenant_id in (tenant_id, None):
+        ACTIVE_PROJECT_STATE["project_id"] = existing.id
+        data = _serialize_project(existing)
+        await event_bus.emit_event("project.activated", "global", data, agent_id="desktop_companion")
+        return data
+
     proj = Project(
         tenant_id=tenant_id,
         name=req.name.strip(),
@@ -105,15 +144,90 @@ async def create_project(
     await db.commit()
     await db.refresh(proj)
 
+    ACTIVE_PROJECT_STATE["project_id"] = proj.id
+    data = _serialize_project(proj)
+    await event_bus.emit_event("project.activated", "global", data, agent_id="desktop_companion")
+    return data
+
+
+@router.post("/{project_id}/activate")
+async def activate_project(project_id: str, db: AsyncSession = Depends(get_db)):
+    proj = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
+    if proj is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    ACTIVE_PROJECT_STATE["project_id"] = proj.id
+    data = _serialize_project(proj)
+    await event_bus.emit_event("project.activated", "global", data, agent_id="desktop_companion")
+    return {"status": "activated", "project": data}
+
+
+@router.get("/{project_id}/files")
+async def list_project_files(
+    project_id: str,
+    subdir: str = Query(default="."),
+    limit: int = Query(default=150, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+):
+    proj = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
+    if proj is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    try:
+        files = FilesystemService.safe_list_files(proj.root_path, subdir=subdir, limit=limit)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
     return {
-        "id": proj.id,
-        "name": proj.name,
+        "project_id": proj.id,
         "root_path": proj.root_path,
-        "repo_url": proj.repo_url,
-        "policy_profile": proj.policy_profile,
-        "allowed_commands": proj.allowed_commands or [],
-        "tenant_id": proj.tenant_id,
+        "count": len(files),
+        "files": files,
     }
+
+
+@router.get("/{project_id}/file")
+async def read_project_file(
+    project_id: str,
+    path: str = Query(..., min_length=1),
+    db: AsyncSession = Depends(get_db),
+):
+    proj = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
+    if proj is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    try:
+        file_obj = FilesystemService.safe_read_text(proj.root_path, path)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    if not file_obj.get("found"):
+        raise HTTPException(status_code=404, detail="File not found")
+    return {"project_id": proj.id, **file_obj}
+
+
+@router.post("/{project_id}/scan-errors")
+async def scan_project_errors(
+    project_id: str,
+    req: Optional[ScanErrorsRequest] = None,
+    db: AsyncSession = Depends(get_db),
+):
+    proj = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
+    if proj is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if not os.path.isdir(proj.root_path):
+        raise HTTPException(status_code=400, detail=f"Project root directory does not exist: {proj.root_path}")
+
+    report = await WorkspaceErrorScanner.scan_project(
+        proj.root_path,
+        run_compilers=bool(req.run_compilers) if req else False,
+    )
+    payload = {
+        "project_id": proj.id,
+        "project_name": proj.name,
+        "root_path": proj.root_path,
+        "scanned_files": report["scanned_files"],
+        "error_count": report["error_count"],
+        "warning_count": report["warning_count"],
+    }
+    audit_ledger.append("global", "workspace.errors_scanned", "error_scanner", payload)
+    await event_bus.emit_event("workspace.errors_scanned", "global", payload, agent_id="testing")
+    return {"project": _serialize_project(proj), **report}
 
 
 @router.delete("/{project_id}")
@@ -123,6 +237,8 @@ async def delete_project(project_id: str, db: AsyncSession = Depends(get_db)):
     ).scalar_one_or_none()
     if proj is None:
         raise HTTPException(status_code=404, detail="Project not found")
+    if ACTIVE_PROJECT_STATE["project_id"] == project_id:
+        ACTIVE_PROJECT_STATE["project_id"] = None
     await db.delete(proj)
     await db.commit()
     return {"status": "deleted", "id": project_id}

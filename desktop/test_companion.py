@@ -47,3 +47,15 @@ def test_companion_bridge_blocks_env_and_allows_safe_dir_with_gateway(monkeypatc
     assert res["ok"] is True
     assert res["risk_level"] == "LOW"
     assert "[file] app.py" in res["output"]
+
+
+def test_companion_bridge_blocks_forbidden_project_root_and_allows_safe_file_read(tmp_path: Path):
+    (tmp_path / "sample.py").write_text("x = 123\n", encoding="utf-8")
+    bridge = desktop_app.CompanionBridge(workspace_root=tmp_path)
+
+    with pytest.raises(PermissionError):
+        bridge.open_project_by_path({"folderPath": "/etc"})
+
+    preview = bridge.read_project_file({"relativePath": "sample.py"})
+    assert "x = 123" in preview["content"]
+

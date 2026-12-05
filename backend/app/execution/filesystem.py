@@ -60,8 +60,21 @@ class FilesystemService:
             return []
 
         results: List[str] = []
+        skip_dirs = {
+            ".shadow_overlay",
+            ".shadow_backups",
+            ".git",
+            "node_modules",
+            "__pycache__",
+            "venv",
+            ".venv",
+            ".next",
+            "target",
+            "dist",
+            ".pytest_cache",
+        }
         for root, dirs, files in os.walk(target, followlinks=False):
-            dirs[:] = [d for d in dirs if d not in (".shadow_overlay", ".shadow_backups", ".git", "node_modules", "__pycache__")]
+            dirs[:] = sorted(d for d in dirs if d not in skip_dirs)
             for fname in files:
                 full = os.path.join(root, fname)
                 if os.path.islink(full):

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 import toast from "react-hot-toast";
+import { useOrrerySocket } from "@/lib/socket";
 import { FolderGit2, Plus, UserCheck, X } from "lucide-react";
 
 export interface ProjectItem {
@@ -27,6 +28,7 @@ export const ProjectSelector: React.FC<ProjectSelectorProps> = ({ onProjectChang
   const [newRoot, setNewRoot] = useState("./sandbox");
   const [creating, setCreating] = useState(false);
   const [isDesktopEmbed, setIsDesktopEmbed] = useState(false);
+  const { events } = useOrrerySocket();
 
   useEffect(() => {
     setIsDesktopEmbed(
@@ -37,12 +39,22 @@ export const ProjectSelector: React.FC<ProjectSelectorProps> = ({ onProjectChang
 
   const loadContext = useCallback(async () => {
     try {
-      const res = await apiFetch<{ projects: ProjectItem[] }>("/api/v1/projects");
+      const [res, activeRes] = await Promise.all([
+        apiFetch<{ projects: ProjectItem[]; active_project_id?: string }>("/api/v1/projects"),
+        apiFetch<{ active_project?: ProjectItem }>("/api/v1/projects/active").catch(() => ({
+          active_project: undefined,
+        })),
+      ]);
       const list = res.projects || [];
       setProjects(list);
+      const serverActiveId = activeRes?.active_project?.id || res.active_project_id;
       const saved =
         typeof window !== "undefined" ? localStorage.getItem("huntr_active_project_id") : null;
-      const chosen = list.find((p) => p.id === saved) || list[0] || null;
+      const chosen =
+        list.find((p) => p.id === serverActiveId) ||
+        list.find((p) => p.id === saved) ||
+        list[0] ||
+        null;
       if (chosen) {
         setSelectedId(chosen.id);
         if (typeof window !== "undefined") {
@@ -70,6 +82,16 @@ export const ProjectSelector: React.FC<ProjectSelectorProps> = ({ onProjectChang
     loadContext();
   }, [loadContext]);
 
+  useEffect(() => {
+    if (events.length === 0) return;
+    const latest = events[0];
+    const innerEvent =
+      latest.event === "system.event_feed" ? latest.payload?.event_type : latest.event;
+    if (innerEvent === "project.activated") {
+      loadContext();
+    }
+  }, [events, loadContext]);
+
   const handleSelect = (id: string) => {
     setSelectedId(id);
     if (typeof window !== "undefined") {
@@ -77,6 +99,7 @@ export const ProjectSelector: React.FC<ProjectSelectorProps> = ({ onProjectChang
     }
     const proj = projects.find((p) => p.id === id) || null;
     onProjectChange?.(proj);
+    apiFetch(`/api/v1/projects/${id}/activate`, { method: "POST" }).catch(() => {});
   };
 
   const handleCreate = async (e: React.FormEvent) => {

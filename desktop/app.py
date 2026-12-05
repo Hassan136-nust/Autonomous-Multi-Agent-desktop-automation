@@ -99,6 +99,7 @@ class CompanionBridge:
         self.device_id: Optional[str] = None
         self.device_name: str = "HUNTR-Desktop-WebView2"
         self.paired: bool = False
+        self.active_project: Optional[Dict[str, Any]] = None
         self._window = None
         self._hud_url: str = ""
 
@@ -117,7 +118,79 @@ class CompanionBridge:
             "backend_url": self.backend_url,
             "web_url": self.web_url,
             "workspace_root": str(self.workspace_root),
+            "active_project": self.active_project,
         }
+
+    def open_project_by_path(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        backend_url = str(args.get("backendUrl") or self.backend_url).rstrip("/")
+        folder_raw = str(args.get("folderPath") or "").strip()
+        if not folder_raw:
+            raise ValueError("Folder path is required.")
+        if is_forbidden_path(folder_raw):
+            raise PermissionError("Forbidden path pattern detected.")
+
+        raw_posix = folder_raw.replace("\\", "/").rstrip("/").lower() or "/"
+        norm_lower = str(Path(folder_raw).resolve()).lower().rstrip("\\/")
+        if (
+            raw_posix in ("/", "/etc", "/root", "/usr", "c:", "c:/windows")
+            or norm_lower in ("c:", "c:\\windows", "/", "/etc", "/root", "/usr")
+            or norm_lower.startswith("c:\\windows\\")
+            or raw_posix.startswith("/etc/")
+        ):
+            raise PermissionError("System directories cannot be registered as project roots.")
+
+        target_dir = Path(folder_raw).resolve()
+        if not target_dir.is_dir():
+            raise ValueError(f"Directory does not exist: {target_dir}")
+
+        proj_name = str(args.get("projectName") or target_dir.name or "Opened Project").strip()
+        proj = _http_json(
+            "POST",
+            f"{backend_url}/api/v1/projects",
+            {"name": proj_name, "root_path": str(target_dir), "policy_profile": "default-zero-trust"},
+        )
+        self.workspace_root = target_dir
+        self.active_project = proj
+        files_resp = _http_json("GET", f"{backend_url}/api/v1/projects/{proj['id']}/files?limit=150")
+        return {
+            "project": proj,
+            "workspace_root": str(target_dir),
+            "files": files_resp.get("files", []),
+        }
+
+    def pick_and_open_project(self, args: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        if self._window is None:
+            raise RuntimeError("Native window not attached.")
+        import webview
+
+        selection = self._window.create_file_dialog(
+            webview.FileDialog.FOLDER,
+            directory=str(self.workspace_root),
+        )
+        if not selection:
+            return {"cancelled": True}
+        chosen = selection[0] if isinstance(selection, (list, tuple)) else str(selection)
+        backend_url = str((args or {}).get("backendUrl") or self.backend_url).rstrip("/")
+        return self.open_project_by_path({"backendUrl": backend_url, "folderPath": chosen})
+
+    def scan_project_errors(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        backend_url = str(args.get("backendUrl") or self.backend_url).rstrip("/")
+        project_id = str(args.get("projectId") or (self.active_project or {}).get("id") or "").strip()
+        if not project_id:
+            raise ValueError("No active project selected. Open a project folder first.")
+        run_compilers = bool(args.get("runCompilers", False))
+        return _http_json(
+            "POST",
+            f"{backend_url}/api/v1/projects/{project_id}/scan-errors",
+            {"run_compilers": run_compilers},
+            timeout=25.0,
+        )
+
+    def read_project_file(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        rel = str(args.get("relativePath") or "").strip()
+        safe = resolve_safe_target(self.workspace_root, rel)
+        content = safe.read_text(encoding="utf-8", errors="replace")[:24000]
+        return {"relative_path": rel, "content": content}
 
     def pair_companion_device(self, args: Dict[str, Any]) -> Dict[str, Any]:
         backend_url = str(args.get("backendUrl") or self.backend_url).rstrip("/")
