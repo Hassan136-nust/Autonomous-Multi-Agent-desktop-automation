@@ -121,6 +121,17 @@ class CompanionBridge:
             "active_project": self.active_project,
         }
 
+    def check_backend_health(self, args: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        backend_url = str((args or {}).get("backendUrl") or self.backend_url).rstrip("/")
+        health = _http_json("GET", f"{backend_url}/api/v1/health", timeout=6.0)
+        active_wf = None
+        try:
+            wf_res = _http_json("GET", f"{backend_url}/api/v1/workflows/active", timeout=6.0)
+            active_wf = wf_res.get("active_workflow")
+        except Exception:
+            pass
+        return {"online": True, "health": health, "active_workflow": active_wf}
+
     def open_project_by_path(self, args: Dict[str, Any]) -> Dict[str, Any]:
         backend_url = str(args.get("backendUrl") or self.backend_url).rstrip("/")
         folder_raw = str(args.get("folderPath") or "").strip()

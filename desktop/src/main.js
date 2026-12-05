@@ -99,19 +99,33 @@ async function refreshHealthAndStatus() {
   const backendInput = document.getElementById("inputBackendUrl");
   const backendUrl = (backendInput?.value || "http://127.0.0.1:8000").replace(/\/+$/, "");
   const badge = document.getElementById("backendStatusPill");
+  let aw = null;
 
   try {
-    const res = await fetch(`${backendUrl}/api/v1/health`);
-    if (res.ok) {
+    const bridgeHealth = await callNative("check_backend_health", { backendUrl });
+    if (bridgeHealth?.online) {
       badge.textContent = "BACKEND ONLINE :8000";
       badge.className = "status-badge status-ok";
-    } else {
-      badge.textContent = `BACKEND HTTP ${res.status}`;
-      badge.className = "status-badge status-warn";
+      aw = bridgeHealth.active_workflow || null;
     }
   } catch {
-    badge.textContent = "BACKEND OFFLINE";
-    badge.className = "status-badge status-err";
+    try {
+      const res = await fetch(`${backendUrl}/api/v1/health`);
+      if (res.ok) {
+        badge.textContent = "BACKEND ONLINE :8000";
+        badge.className = "status-badge status-ok";
+      } else {
+        badge.textContent = `BACKEND HTTP ${res.status}`;
+        badge.className = "status-badge status-warn";
+      }
+      const wfRes = await fetch(`${backendUrl}/api/v1/workflows/active`);
+      if (wfRes.ok) {
+        aw = (await wfRes.json())?.active_workflow || null;
+      }
+    } catch {
+      badge.textContent = "BACKEND OFFLINE";
+      badge.className = "status-badge status-err";
+    }
   }
 
   try {
@@ -122,27 +136,18 @@ async function refreshHealthAndStatus() {
   }
 
   // Live Cross-App Sync with Web Console / Floating Camera Gate
-  try {
-    const wfRes = await fetch(`${backendUrl}/api/v1/workflows/active`);
-    if (wfRes.ok) {
-      const wfData = await wfRes.json();
-      const aw = wfData.active_workflow;
-      if (aw && aw.workflow_id && aw.workflow_id === activeFixWorkflowId) {
-        if (aw.status === "completed" && document.getElementById("diffGateBox")?.style.display !== "none") {
-          document.getElementById("diffGateBox").style.display = "none";
-          const promoted = aw.artifacts?.promoted_files || [];
-          const diagBox = document.getElementById("diagBox");
-          if (diagBox) {
-            diagBox.textContent = `[LIVE SYNC · APPROVED VIA CAMERA / WEB]\nPromoted ${promoted.length} file(s): ${promoted.join(", ")}`;
-          }
-          if (activeProjectId) {
-            handleScanErrors(false);
-          }
-        }
+  if (aw && aw.workflow_id && aw.workflow_id === activeFixWorkflowId) {
+    if (aw.status === "completed" && document.getElementById("diffGateBox")?.style.display !== "none") {
+      document.getElementById("diffGateBox").style.display = "none";
+      const promoted = aw.artifacts?.promoted_files || [];
+      const diagBox = document.getElementById("diagBox");
+      if (diagBox) {
+        diagBox.textContent = `[LIVE SYNC · APPROVED VIA CAMERA / WEB]\nPromoted ${promoted.length} file(s): ${promoted.join(", ")}`;
+      }
+      if (activeProjectId) {
+        handleScanErrors(false);
       }
     }
-  } catch {
-    // Non-blocking sync check
   }
 }
 
