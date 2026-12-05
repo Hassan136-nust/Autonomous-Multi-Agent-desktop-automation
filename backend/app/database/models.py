@@ -223,6 +223,33 @@ class WorkflowConflictRecord(Base):
     created_at = Column(DateTime, default=utc_now_naive)
 
 
+class AgentTrustRecord(Base):
+    """Earned Autonomy trust score persistence per agent & action class (Phase 3)."""
+    __tablename__ = "agent_trust_records"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    agent_role = Column(String(64), nullable=False, index=True)
+    action_class = Column(String(64), nullable=False)
+    success_count = Column(Integer, default=0)
+    rejection_count = Column(Integer, default=0)
+    rollback_count = Column(Integer, default=0)
+    trust_score = Column(Float, default=0.5)
+    granted_tier = Column(String(40), default="human_gated")
+    updated_at = Column(DateTime, default=utc_now_naive, onupdate=utc_now_naive)
+
+
+class ApprovalFatigueRule(Base):
+    """Narrow-scope batching exemptions to prevent approval fatigue (Phase 3)."""
+    __tablename__ = "approval_fatigue_rules"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    workflow_id = Column(String(64), nullable=False, index=True)
+    action_pattern = Column(String(120), nullable=False)
+    remaining_uses = Column(Integer, default=5)
+    expires_at = Column(DateTime, nullable=False)
+    created_at = Column(DateTime, default=utc_now_naive)
+
+
 class OutboxEvent(Base):
     """Transactional Outbox table ensuring zero lost Socket.IO / Redis Stream events."""
     __tablename__ = "outbox_events"

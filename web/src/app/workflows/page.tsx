@@ -557,6 +557,26 @@ export default function WorkflowsPage() {
     }
   };
 
+  const handleKillSwitch = async (tier: "tier_1_pause" | "tier_2_freeze" | "tier_3_hard_stop") => {
+    if (!workflow?.workflow_id) return;
+    try {
+      const res = await apiFetch<any>(`/api/v1/workflows/${workflow.workflow_id}/kill-switch`, {
+        method: "POST",
+        body: JSON.stringify({ tier }),
+      });
+      setLoading(false);
+      setWorkflow((prev: any) => (prev ? { ...prev, status: res.status } : prev));
+      if (tier === "tier_3_hard_stop") {
+        setActiveAgentIdx(-1);
+        toast.error(res.message || "Tier-3 Hard Stop & Shadow Rollback triggered");
+      } else {
+        toast(res.message || `Kill switch ${tier} activated`);
+      }
+    } catch {
+      toast.error("Kill switch failed");
+    }
+  };
+
   const handleStop = async () => {
     if (!workflow?.workflow_id) return;
     try {
@@ -938,13 +958,27 @@ export default function WorkflowsPage() {
             </button>
 
             {workflow && (
-              <button
-                onClick={handleStop}
-                className="bg-rose-600 text-white px-5 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 hover:bg-rose-700 cursor-pointer"
-              >
-                <StopCircle className="w-4 h-4" />
-                Emergency Stop
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  onClick={() => handleKillSwitch("tier_1_pause")}
+                  className="px-3.5 py-2 rounded-full bg-amber-100 text-amber-900 text-[11px] font-semibold hover:bg-amber-200 cursor-pointer"
+                >
+                  Pause
+                </button>
+                <button
+                  onClick={() => handleKillSwitch("tier_2_freeze")}
+                  className="px-3.5 py-2 rounded-full bg-orange-500 text-white text-[11px] font-semibold hover:bg-orange-600 cursor-pointer"
+                >
+                  Freeze Writes/Net
+                </button>
+                <button
+                  onClick={() => handleKillSwitch("tier_3_hard_stop")}
+                  className="bg-rose-600 text-white px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 hover:bg-rose-700 cursor-pointer"
+                >
+                  <StopCircle className="w-4 h-4" />
+                  Hard Stop + Rollback
+                </button>
+              </div>
             )}
           </div>
         </div>

@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field
 from app.risk_engine.yaml_policy import yaml_policy_engine
 from app.risk_engine.egress_policy import egress_gateway
 from app.risk_engine.blast_radius import BlastRadiusCalculator
+from app.risk_engine.policy import PolicyGateway
+from app.risk_engine.earned_autonomy import earned_autonomy
 from app.agents.orchestrator import chief_of_staff
 from app.execution.shadow_ws import shadow_workspace
 from app.core.audit_ledger import audit_ledger
@@ -123,4 +125,24 @@ async def get_active_blast_radius():
         risk_score=18.0,
         risk_level="LOW",
         dependent_resources=["rag_documents", "audit_ledger"],
+    )
+
+
+class WhatIfRequest(BaseModel):
+    operation: str = Field(default="write")
+    target_resource: str = Field(...)
+    mode: str = Field(default="devops")
+
+
+@router.get("/trust-scores")
+async def list_earned_autonomy_trust():
+    return {"trust_records": earned_autonomy.list_trust_records()}
+
+
+@router.post("/what-if")
+async def simulate_what_if(req: WhatIfRequest):
+    return PolicyGateway.evaluate_and_enforce(
+        operation=req.operation,
+        target_resource=req.target_resource,
+        context={"mode": req.mode},
     )

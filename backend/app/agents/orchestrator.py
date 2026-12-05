@@ -15,6 +15,7 @@ from app.agents.tester import TestingAgent
 from app.agents.security import SecurityAgent
 from app.execution.shadow_ws import shadow_workspace
 from app.risk_engine.policy import PolicyGateway
+from app.risk_engine.earned_autonomy import earned_autonomy
 from app.core.audit_ledger import audit_ledger
 from app.core.event_bus import event_bus
 from app.core.security import create_scoped_approval_token
@@ -118,6 +119,14 @@ class ChiefOfStaffOrchestrator:
         if state.status in ("completed", "failed", "stopped"):
             return {"status": state.status, "message": "Workflow is in a terminal state"}
 
+        if state.status == "frozen":
+            task_preview = state.plan_dag[state.current_step] if state.current_step < len(state.plan_dag) else {}
+            if task_preview.get("operation", "read") != "read":
+                return {
+                    "status": "frozen",
+                    "message": "Workflow writes & network access frozen by Tier-2 Kill Switch.",
+                }
+
         if state.status == "awaiting_approval":
             return {
                 "status": "awaiting_approval",
@@ -158,11 +167,15 @@ class ChiefOfStaffOrchestrator:
                 "operation": operation,
                 "target": target,
                 "risk_score": risk_verdict["risk_score"],
+                "rule_score": risk_verdict.get("rule_score", risk_verdict["risk_score"]),
+                "ml_score": risk_verdict.get("ml_score", risk_verdict["risk_score"]),
                 "risk_level": risk_verdict["risk_level"],
                 "risk_factors": risk_verdict["risk_factors"],
                 "blast_radius": risk_verdict["blast_radius"],
+                "what_if_preview": risk_verdict.get("what_if_preview"),
                 "approval_token": token_bundle["token"],
-                "expires_at": token_bundle["expires_at"]
+                "expires_at": token_bundle["expires_at"],
+                "agent_qa": [],
             }
             state.pending_approval = approval_package
 
@@ -200,7 +213,8 @@ class ChiefOfStaffOrchestrator:
                 payload={"execution": "success", "target": target}
             )
 
-        # Advance step counter
+        # Advance step counter & update Earned Autonomy positively
+        earned_autonomy.record_outcome(agent_role, operation, "success")
         state.current_step += 1
         state.logs.append(msg.model_dump())
 
@@ -219,15 +233,28 @@ class ChiefOfStaffOrchestrator:
             "latest_result": msg.model_dump()
         }
 
-    async def decide_approval(self, workflow_id: str, decision: str, reason: str = "") -> Dict[str, Any]:
+    async def decide_approval(
+        self,
+        workflow_id: str,
+        decision: str,
+        reason: str = "",
+        modified_target: Optional[str] = None,
+        modified_operation: Optional[str] = None,
+        question: Optional[str] = None,
+        approve_similar: bool = False,
+    ) -> Dict[str, Any]:
         """
-        Processes human or gesture authorization (Approved, Rejected, or Modified).
+        Processes human or gesture authorization:
+        approved | rejected | modified | request_info
         """
         state = self.active_workflows.get(workflow_id)
         if not state or state.status != "awaiting_approval":
             return {"error": "No pending approval for this workflow"}
 
-        action_data = state.pending_approval
+        action_data = dict(state.pending_approval or {})
+        agent_role = action_data.get("assigned_agent", "execution_agent")
+        op_class = action_data.get("operation", "write")
+
         audit_ledger.append(
             workflow_id,
             f"approval.{decision}",
@@ -236,6 +263,9 @@ class ChiefOfStaffOrchestrator:
         )
 
         if decision == "approved":
+            earned_autonomy.record_outcome(agent_role, op_class, "success")
+            if approve_similar:
+                state.artifacts.setdefault("fatigue_exemptions", []).append(op_class)
             state.status = "executing"
             state.pending_approval = None
             state.current_step += 1
@@ -247,12 +277,107 @@ class ChiefOfStaffOrchestrator:
             return {"status": state.status, "message": "Action approved; workflow resumed."}
 
         elif decision == "rejected":
+            earned_autonomy.record_outcome(agent_role, op_class, "rejected")
             state.status = "paused"
             state.pending_approval = None
             await event_bus.emit_event("approval.rejected", workflow_id, {"reason": reason})
             return {"status": "paused", "message": f"Action rejected: {reason}. Rerouting workflow."}
 
+        elif decision == "modified":
+            new_target = modified_target or action_data.get("target", "")
+            new_op = modified_operation or action_data.get("operation", "write")
+            re_verdict = PolicyGateway.evaluate_and_enforce(
+                operation=new_op,
+                target_resource=new_target,
+                payload_preview={"task_description": action_data.get("description", "")},
+                context={"mode": state.mode},
+            )
+            if state.current_step < len(state.plan_dag):
+                state.plan_dag[state.current_step]["target"] = new_target
+                state.plan_dag[state.current_step]["operation"] = new_op
+
+            action_data["target"] = new_target
+            action_data["operation"] = new_op
+            action_data["risk_score"] = re_verdict["risk_score"]
+            action_data["rule_score"] = re_verdict.get("rule_score", re_verdict["risk_score"])
+            action_data["ml_score"] = re_verdict.get("ml_score", re_verdict["risk_score"])
+            action_data["risk_level"] = re_verdict["risk_level"]
+            action_data["risk_factors"] = re_verdict.get("risk_factors", {})
+            action_data["blast_radius"] = re_verdict["blast_radius"]
+            action_data["what_if_preview"] = re_verdict.get("what_if_preview")
+
+            if not re_verdict["requires_approval"]:
+                state.status = "planned"
+                state.pending_approval = None
+                return {
+                    "status": "planned",
+                    "re_scored": True,
+                    "new_risk_score": re_verdict["risk_score"],
+                    "new_risk_level": re_verdict["risk_level"],
+                    "message": f"Parameters modified & re-scored to {re_verdict['risk_level']} ({re_verdict['risk_score']}). Ready to continue.",
+                }
+            state.pending_approval = action_data
+            return {
+                "status": "awaiting_approval",
+                "re_scored": True,
+                "new_risk_score": re_verdict["risk_score"],
+                "new_risk_level": re_verdict["risk_level"],
+                "pending_approval": action_data,
+                "message": f"Modified parameters re-scored to {re_verdict['risk_level']} ({re_verdict['risk_score']}); approval still required.",
+            }
+
+        elif decision == "request_info":
+            q_text = (question or "Why is this step necessary and what is the rollback plan?").strip()
+            what_if = action_data.get("what_if_preview") or {}
+            answer = (
+                f"RISK_QUERY Response for step {action_data.get('step', 1)}: "
+                f"{what_if.get('what_will_change', action_data.get('description', ''))} "
+                f"Potential risk: {what_if.get('what_could_go_wrong', 'Scoped mutation')}. "
+                f"Recovery: {what_if.get('failure_recovery_plan', 'Rollback Shadow checkpoint')}."
+            )
+            qa_list = list(action_data.get("agent_qa") or [])
+            qa_list.append({"question": q_text, "answer": answer})
+            action_data["agent_qa"] = qa_list
+            state.pending_approval = action_data
+            await event_bus.emit_event(
+                "agent.handoff",
+                workflow_id,
+                {"sender": "security_policy", "recipient": "chief_of_staff", "message_type": "RISK_QUERY", "message": answer},
+            )
+            return {
+                "status": "awaiting_approval",
+                "question": q_text,
+                "answer": answer,
+                "pending_approval": action_data,
+            }
+
         return {"error": "Invalid decision"}
+
+    async def apply_kill_switch(self, workflow_id: str, tier: str, reason: str = "") -> Dict[str, Any]:
+        """Three-Tier Kill Switch (Bonus Section 16): tier_1_pause | tier_2_freeze | tier_3_hard_stop."""
+        state = await self.get_or_hydrate_workflow(workflow_id)
+        if not state:
+            return {"error": "Workflow not found"}
+
+        if tier == "tier_1_pause":
+            state.status = "paused"
+            msg = reason or "Tier-1 Pause activated at checkpoint"
+        elif tier == "tier_2_freeze":
+            state.status = "frozen"
+            msg = reason or "Tier-2 Freeze activated: all writes & network access blocked"
+        elif tier == "tier_3_hard_stop":
+            state.status = "stopped"
+            state.pending_approval = None
+            shadow_workspace.discard_shadow(workflow_id=workflow_id)
+            earned_autonomy.record_outcome("worker_action", "write", "rollback")
+            msg = reason or "Tier-3 Hard Stop: workflow halted & Shadow overlay rolled back"
+        else:
+            return {"error": "Invalid kill-switch tier"}
+
+        audit_ledger.append(workflow_id, f"kill_switch.{tier}", "human_governor", {"reason": msg})
+        await event_bus.emit_event("workflow.kill_switch", workflow_id, {"tier": tier, "reason": msg, "status": state.status})
+        await self.persist_state(state)
+        return {"status": state.status, "tier": tier, "message": msg}
 
     async def emergency_stop(self, workflow_id: str, reason: str = "Emergency Stop triggered") -> Dict[str, Any]:
         """

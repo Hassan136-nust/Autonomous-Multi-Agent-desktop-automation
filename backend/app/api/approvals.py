@@ -12,9 +12,13 @@ router = APIRouter(prefix="/approvals", tags=["Human-in-the-Loop Governance"])
 
 
 class ApprovalDecisionRequest(BaseModel):
-    decision: str = Field(..., description="Decision: approved | rejected")
+    decision: str = Field(..., description="Decision: approved | rejected | modified | request_info")
     reason: Optional[str] = Field(default="", description="Feedback or rejection rationale")
     approval_token: Optional[str] = Field(default=None, description="Cryptographic scoped authorization token")
+    modified_target: Optional[str] = Field(default=None, description="Narrowed target resource for modified decision")
+    modified_operation: Optional[str] = Field(default=None, description="Adjusted operation type for modified decision")
+    question: Optional[str] = Field(default=None, description="Question for agent RISK_QUERY")
+    approve_similar: bool = Field(default=False, description="Allow narrow-scope fatigue protection in workflow")
 
 
 @router.get("/pending")
@@ -51,8 +55,8 @@ async def list_pending_approvals():
 
 @router.post("/{workflow_id}/decide")
 async def decide_approval(workflow_id: str, req: ApprovalDecisionRequest):
-    if req.decision not in ("approved", "rejected"):
-        raise HTTPException(status_code=400, detail="Decision must be 'approved' or 'rejected'")
+    if req.decision not in ("approved", "rejected", "modified", "request_info"):
+        raise HTTPException(status_code=400, detail="Decision must be 'approved', 'rejected', 'modified', or 'request_info'")
 
     state = await chief_of_staff.get_or_hydrate_workflow(workflow_id)
     if not state:
@@ -61,7 +65,11 @@ async def decide_approval(workflow_id: str, req: ApprovalDecisionRequest):
     result = await chief_of_staff.decide_approval(
         workflow_id=workflow_id,
         decision=req.decision,
-        reason=req.reason
+        reason=req.reason or "",
+        modified_target=req.modified_target,
+        modified_operation=req.modified_operation,
+        question=req.question,
+        approve_similar=req.approve_similar,
     )
     if "error" in result:
         raise HTTPException(status_code=400, detail=result["error"])

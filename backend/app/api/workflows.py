@@ -42,6 +42,11 @@ class ResolveConflictRequest(BaseModel):
     rationale: str = Field(default="")
 
 
+class KillSwitchRequest(BaseModel):
+    tier: str = Field(..., description="tier_1_pause | tier_2_freeze | tier_3_hard_stop")
+    reason: str = Field(default="")
+
+
 @router.post("")
 async def create_workflow(req: CreateWorkflowRequest, request: Request):
     valid_modes = ["chief_of_staff", "business_ops", "deep_research", "it_admin", "devops"]
@@ -184,6 +189,14 @@ async def resolve_workflow_conflict(workflow_id: str, req: ResolveConflictReques
     if req.chosen_proposal not in ("proposal_a", "proposal_b"):
         raise HTTPException(status_code=400, detail="chosen_proposal must be proposal_a or proposal_b")
     res = await chief_of_staff.resolve_conflict(workflow_id, req.chosen_proposal, req.rationale)
+    if "error" in res:
+        raise HTTPException(status_code=400, detail=res["error"])
+    return res
+
+
+@router.post("/{workflow_id}/kill-switch")
+async def trigger_kill_switch(workflow_id: str, req: KillSwitchRequest):
+    res = await chief_of_staff.apply_kill_switch(workflow_id, req.tier, req.reason)
     if "error" in res:
         raise HTTPException(status_code=400, detail=res["error"])
     return res
