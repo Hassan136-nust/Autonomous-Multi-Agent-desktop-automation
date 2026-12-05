@@ -31,7 +31,7 @@ _FAILED_LOGINS: Dict[str, Tuple[int, float]] = {}
 class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
-    organization_name: str = Field(default="HUNTR Workspace", min_length=2, max_length=120)
+    organization_name: str = Field(default="Orrery Workspace", min_length=2, max_length=120)
 
 
 class LoginRequest(BaseModel):
@@ -175,5 +175,17 @@ async def request_device_pairing(req: PairingRequest):
 async def confirm_device_pairing(req: PairingConfirm):
     paired = companion_manager.pair_device(req.pairing_code, req.public_key)
     if not paired:
-        raise HTTPException(status_code=400, detail="Invalid or expired pairing code")
+        raise HTTPException(status_code=400, detail="Invalid or expired pairing code, or malformed Ed25519 key")
     return {"status": "paired", "device": paired}
+
+
+@router.get("/devices")
+async def list_paired_devices():
+    return {"devices": companion_manager.list_devices()}
+
+
+@router.post("/devices/{device_id}/revoke")
+async def revoke_paired_device(device_id: str):
+    if not companion_manager.revoke_device(device_id):
+        raise HTTPException(status_code=404, detail="Device not found")
+    return {"status": "revoked", "device_id": device_id}

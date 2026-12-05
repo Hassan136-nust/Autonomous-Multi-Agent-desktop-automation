@@ -2,7 +2,8 @@
 """
 LangGraph Agent Tool Registry (Real Tool-Calling Specifications)
 Exposes AST-guarded shell execution, Shadow Workspace Copy-on-Write staging,
-sandboxed workspace inspection, Tavily live web search, and Semantic RAG lookup.
+hardened FilesystemService inspection, egress-guarded Playwright browsing,
+Rootless Docker isolation, Tavily live web search, and Semantic RAG lookup.
 """
 
 import os
@@ -13,7 +14,10 @@ from app.risk_engine.ast_parser import CommandSafetyParser
 from app.agents.rag import rag_engine
 from app.agents.research import ResearchAgent
 from app.execution.shadow_ws import shadow_workspace
+from app.execution.filesystem import FilesystemService
 from app.execution.terminal import SafeTerminalRunner
+from app.execution.browser_driver import BrowserDriver
+from app.execution.sandbox import RootlessDockerSandbox
 from app.core.audit_ledger import audit_ledger
 
 
@@ -30,8 +34,7 @@ def ast_safety_check_tool(command: str) -> Dict[str, Any]:
 async def run_sandboxed_command_tool(command: str) -> Dict[str, Any]:
     """
     Executes a SAFE shell command inside the sandboxed live workspace directory
-    after AST safety verification. Commands classified as REVIEW or BLOCKED are
-    refused and returned with their risk analysis.
+    after AST safety verification with server secrets stripped from env.
     """
     analysis = CommandSafetyParser.analyze(command)
     level = analysis.get("level", "REVIEW")
@@ -72,11 +75,32 @@ async def run_sandboxed_command_tool(command: str) -> Dict[str, Any]:
 
 
 @tool
+async def run_docker_sandbox_tool(command: str, image: str = "python:3.12-slim") -> Dict[str, Any]:
+    """
+    Executes untrusted code inside a rootless, network-disabled, read-only Docker container
+    after AST screening for destructive host commands.
+    """
+    analysis = CommandSafetyParser.analyze(command)
+    if analysis.get("level") == "BLOCKED":
+        return {"status": "blocked_by_ast", "reason": analysis.get("reason", "")}
+    return await RootlessDockerSandbox.run_isolated(image=image, command=command, timeout_sec=15)
+
+
+@tool
+async def browse_and_extract_tool(url: str) -> Dict[str, Any]:
+    """
+    Navigates to an allow-listed external HTTPS URL via isolated headless Chromium,
+    enforces SSRF & egress allow-list rules, and returns DOM text wrapped inside
+    <untrusted_web_data> delimiters after prompt-injection screening.
+    """
+    return await BrowserDriver.fetch_page(url)
+
+
+@tool
 def stage_shadow_file_tool(relative_path: str, content: str) -> Dict[str, Any]:
     """
     Stages a new file or file edit inside the Copy-on-Write Shadow Workspace
     without modifying the live disk until a human operator promotes the diff.
-    Use this whenever asked to create, update, or write a report, config, or script.
     """
     clean_path = shadow_workspace._safe_rel_path(relative_path)
     staged = shadow_workspace.stage_file_write(clean_path, content)
@@ -96,47 +120,27 @@ def stage_shadow_file_tool(relative_path: str, content: str) -> Dict[str, Any]:
 @tool
 def list_workspace_files_tool(subdir: str = ".") -> Dict[str, Any]:
     """
-    Lists files inside the sandboxed live workspace directory (read-only).
+    Safely lists non-secret files inside the sandboxed workspace directory (read-only).
     """
-    clean_sub = "." if subdir in (".", "", "/") else shadow_workspace._safe_rel_path(subdir)
-    target = os.path.normpath(os.path.join(shadow_workspace.base_dir, clean_sub))
-    if not target.startswith(os.path.abspath(shadow_workspace.base_dir)):
-        raise ValueError("Path escapes sandboxed workspace")
-    if not os.path.exists(target):
-        return {"directory": clean_sub, "files": []}
-
-    entries: List[str] = []
-    for root, _, files in os.walk(target):
-        for fname in files:
-            rel = os.path.relpath(os.path.join(root, fname), shadow_workspace.base_dir).replace("\\", "/")
-            entries.append(rel)
-            if len(entries) >= 100:
-                break
-        if len(entries) >= 100:
-            break
-    return {"directory": clean_sub, "files": sorted(entries)}
+    files = FilesystemService.safe_list_files(shadow_workspace.base_dir, subdir=subdir, limit=100)
+    return {"directory": subdir, "files": files}
 
 
 @tool
 def read_workspace_file_tool(relative_path: str) -> Dict[str, Any]:
     """
-    Reads a file from the Shadow Workspace (if staged) or live workspace (read-only).
+    Safely reads a file from the Shadow Workspace (if staged) or live workspace,
+    enforcing canonical symlink bounds and secret-file blocking (.env, *.key, *.pem).
     """
     clean_path = shadow_workspace._safe_rel_path(relative_path)
     shadow_candidate = os.path.join(shadow_workspace.shadow_dir, clean_path)
-    live_candidate = os.path.join(shadow_workspace.base_dir, clean_path)
     if os.path.exists(shadow_candidate):
-        source = "shadow"
-        target = shadow_candidate
-    elif os.path.exists(live_candidate):
-        source = "live"
-        target = live_candidate
-    else:
-        return {"found": False, "relative_path": clean_path, "content": ""}
-
-    with open(target, "r", encoding="utf-8", errors="replace") as f:
-        text = f.read(8000)
-    return {"found": True, "source": source, "relative_path": clean_path, "content": text}
+        res = FilesystemService.safe_read_text(shadow_workspace.shadow_dir, clean_path)
+        res["source"] = "shadow"
+        return res
+    res = FilesystemService.safe_read_text(shadow_workspace.base_dir, clean_path)
+    res["source"] = "live"
+    return res
 
 
 @tool
@@ -155,7 +159,7 @@ async def web_search_tool(query: str) -> Dict[str, Any]:
 @tool
 def rag_memory_lookup_tool(query: str, top_k: int = 3) -> List[Dict[str, Any]]:
     """
-    Queries the local Semantic RAG vector store for relevant enterprise policies,
+    Queries the persistent Semantic RAG vector store for relevant enterprise policies,
     architecture docs, and prior workflow context.
     """
     return rag_engine.retrieve(query, top_k=top_k)
@@ -164,6 +168,8 @@ def rag_memory_lookup_tool(query: str, top_k: int = 3) -> List[Dict[str, Any]]:
 ORRERY_AGENT_TOOLS = [
     ast_safety_check_tool,
     run_sandboxed_command_tool,
+    run_docker_sandbox_tool,
+    browse_and_extract_tool,
     stage_shadow_file_tool,
     list_workspace_files_tool,
     read_workspace_file_tool,

@@ -1352,6 +1352,11 @@ export default function WorkflowsPage() {
                         <span className="px-2.5 py-1 rounded-full bg-[#EBE4F7] text-[#583996] text-[11px] font-mono font-semibold">
                           {reactOutput.tool_calls_executed ?? 0} Tool Calls
                         </span>
+                        {reactOutput.cost_budget && (
+                          <span className="px-2.5 py-1 rounded-full bg-sky-100 text-sky-900 text-[11px] font-mono font-semibold">
+                            Budget: {reactOutput.cost_budget.used_tokens}/{reactOutput.cost_budget.max_tokens} tok ({reactOutput.cost_budget.utilization_pct}%)
+                          </span>
+                        )}
                         {(reactOutput.staged_files_count ?? 0) > 0 && (
                           <button
                             onClick={() => setWorkspaceTab("shadow")}

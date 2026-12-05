@@ -11,6 +11,7 @@ from app.risk_engine.egress_policy import egress_gateway
 from app.risk_engine.blast_radius import BlastRadiusCalculator
 from app.risk_engine.policy import PolicyGateway
 from app.risk_engine.earned_autonomy import earned_autonomy
+from app.agents.cost_governor import cost_governor
 from app.agents.orchestrator import chief_of_staff
 from app.execution.shadow_ws import shadow_workspace
 from app.core.audit_ledger import audit_ledger
@@ -146,3 +147,25 @@ async def simulate_what_if(req: WhatIfRequest):
         target_resource=req.target_resource,
         context={"mode": req.mode},
     )
+
+
+class CostBudgetRequest(BaseModel):
+    max_tokens: int = Field(default=12000, ge=500, le=200000)
+    max_duration_sec: int = Field(default=90, ge=10, le=3600)
+    model_tier_routing: bool = Field(default=True)
+
+
+@router.get("/budgets")
+async def get_cost_governor_defaults():
+    return cost_governor.get_defaults()
+
+
+@router.post("/budgets")
+async def update_cost_governor_defaults(req: CostBudgetRequest):
+    cfg = cost_governor.configure_defaults(
+        max_tokens=req.max_tokens,
+        max_duration_sec=req.max_duration_sec,
+        model_tier_routing=req.model_tier_routing,
+    )
+    audit_ledger.append("governance", "cost_governor.updated", "human_operator", cfg)
+    return cfg

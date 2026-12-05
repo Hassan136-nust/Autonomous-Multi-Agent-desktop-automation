@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Safe Terminal Execution Runner
+Safe Terminal Execution Runner (Secret-Stripped Subprocess Environment)
 Human-Governed Autonomous Multi-Agent Desktop Automation Platform & AI Chief of Staff
 """
 
@@ -11,10 +11,23 @@ from app.risk_engine.ast_parser import CommandSafetyParser
 
 
 class SafeTerminalRunner:
+    # Sensitive environment keys stripped from every child subprocess
+    SENSITIVE_ENV_SUBSTRINGS = (
+        "KEY", "SECRET", "TOKEN", "PASSWORD", "DATABASE_URL", "POSTGRES", "SUPABASE", "GROQ", "TAVILY"
+    )
+
+    @classmethod
+    def sanitized_env(cls) -> Dict[str, str]:
+        return {
+            k: v
+            for k, v in os.environ.items()
+            if not any(s in k.upper() for s in cls.SENSITIVE_ENV_SUBSTRINGS)
+        }
+
     @classmethod
     async def run_command(cls, command: str, cwd: str = "./sandbox", timeout_seconds: int = 30) -> Dict[str, Any]:
         """
-        Executes shell command only after AST safety verification.
+        Executes shell command only after AST safety verification with server secrets stripped.
         """
         analysis = CommandSafetyParser.analyze(command)
         if analysis["level"] == "BLOCKED":
@@ -33,7 +46,8 @@ class SafeTerminalRunner:
                 command,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
-                cwd=cwd
+                cwd=cwd,
+                env=cls.sanitized_env(),
             )
 
             stdout, stderr = await asyncio.wait_for(
