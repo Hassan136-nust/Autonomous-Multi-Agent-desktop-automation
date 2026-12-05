@@ -3,14 +3,19 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
-import { AgentUniverse3D } from "@/components/three/AgentUniverse3D";
+import {
+  AgentUniverse3D,
+  BlastRadiusData,
+} from "@/components/universe/AgentUniverse3D";
 import { apiFetch } from "@/lib/api";
-import { useHuntrSocket } from "@/lib/socket";
+import { useOrrerySocket } from "@/lib/socket";
 import {
   Activity,
+  ArrowRight,
   ArrowUpRight,
   Cpu,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Terminal as TerminalIcon,
   Workflow as WorkflowIcon,
@@ -29,9 +34,12 @@ export default function DashboardPage() {
   const [health, setHealth] = useState<any>(null);
   const [workflows, setWorkflows] = useState<any[]>([]);
   const [auditEntries, setAuditEntries] = useState<any[]>([]);
+  const [blastRadius, setBlastRadius] = useState<BlastRadiusData | null>(null);
+  const [benchmark, setBenchmark] = useState<any>(null);
+  const [selectedAgentIdx, setSelectedAgentIdx] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [logs, setLogs] = useState<string[]>([]);
-  const { connected, events } = useHuntrSocket();
+  const { connected, events } = useOrrerySocket();
 
   useEffect(() => {
     apiFetch<any>("/api/v1/health")
@@ -50,9 +58,9 @@ export default function DashboardPage() {
       .then((d) => setWorkflows(d.workflows || []))
       .catch(() => setWorkflows([]));
 
-    apiFetch<any>("/api/v1/audit")
+    apiFetch<any>("/api/v1/audit/ledger")
       .then((d) => {
-        const entries = d.entries || [];
+        const entries = (d.chain || []).slice().reverse();
         setAuditEntries(entries);
         if (entries.length > 0) {
           setLogs((prev) => [
@@ -62,6 +70,14 @@ export default function DashboardPage() {
         }
       })
       .catch(() => setAuditEntries([]));
+
+    apiFetch<BlastRadiusData>("/api/v1/governance/blast-radius/active")
+      .then((br) => setBlastRadius(br))
+      .catch(() => setBlastRadius(null));
+
+    apiFetch<any>("/api/v1/governance/evals/benchmark")
+      .then((ev) => setBenchmark(ev))
+      .catch(() => setBenchmark(null));
   }, []);
 
   useEffect(() => {
@@ -170,13 +186,53 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {/* Primary User Flow Strip (Matches Architecture Blueprint) */}
+        <div className="glass-card rounded-[24px] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            { step: "01", title: "Draft & Execute", desc: "Enter goal & review DAG in Studio", href: "/workflows" },
+            { step: "02", title: "3D Universe & Blast Radius", desc: "Inspect spatial agent handoffs", href: "/universe" },
+            { step: "03", title: "Risk Gate & Gestures", desc: "Approve, reject, or promote diffs", href: "/approvals" },
+            { step: "04", title: "Red-Team & Audit", desc: benchmark ? `${benchmark.passed_cases}/${benchmark.total_cases} security checks (${benchmark.pass_rate_pct}%)` : "Verify SHA-256 audit chain", href: "/audit" },
+          ].map((item) => (
+            <Link
+              key={item.step}
+              href={item.href}
+              className="rounded-2xl bg-white/80 hover:bg-white border border-[#C7B5E2]/45 p-3.5 flex items-center justify-between gap-2 transition-all"
+            >
+              <div>
+                <div className="text-[10px] font-mono font-bold text-purple-700">
+                  STEP {item.step}
+                </div>
+                <div className="text-xs font-bold text-[#1C1921]">{item.title}</div>
+                <div className="text-[11px] text-[#585066]">{item.desc}</div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-[#585066] shrink-0" />
+            </Link>
+          ))}
+        </div>
+
         {/* Row 2: 3D Topology + Real Live Event Stream */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 glass-card rounded-[28px] p-5">
-            <div className="text-xs font-mono font-bold text-[#585066] mb-3">
-              LIVE 3D AGENT TOPOLOGY
+            <div className="flex items-center justify-between mb-3">
+              <div className="text-xs font-mono font-bold text-[#585066]">
+                LIVE 3D AGENT UNIVERSE &amp; BLAST RADIUS
+              </div>
+              <Link
+                href="/universe"
+                className="text-[11px] font-mono font-bold text-purple-700 hover:underline flex items-center gap-1"
+              >
+                Full Replay Theater <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
-            <AgentUniverse3D riskScore={22} activeMode="chief_of_staff" />
+            <AgentUniverse3D
+              activeAgentIdx={0}
+              activeHandoff={null}
+              blastRadius={blastRadius}
+              showBlastRadius={Boolean(blastRadius)}
+              selectedAgentIdx={selectedAgentIdx}
+              onSelectAgent={setSelectedAgentIdx}
+            />
           </div>
 
           <div className="bg-[#0F0C18] text-white rounded-[28px] p-5 flex flex-col justify-between shadow-xl">

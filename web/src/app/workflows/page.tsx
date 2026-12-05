@@ -314,6 +314,33 @@ export default function WorkflowsPage() {
     }
   };
 
+  const handleDraftPlan = async () => {
+    if (!goal.trim()) {
+      toast.error("Please enter a goal for the Planner agent");
+      return;
+    }
+    setLoading(true);
+    setReactOutput(null);
+    setStepResult(null);
+    setWorkspaceTab("execution");
+    setActiveEdge({ from: 0, to: 1, message: "Planner generating draft DAG & risk tags" });
+    setActiveAgentIdx(1);
+    setVisitedNodes([0, 1]);
+    try {
+      const created = await apiFetch<any>("/api/v1/workflows", {
+        method: "POST",
+        body: JSON.stringify({ mode, goal: goal.trim() }),
+      });
+      setWorkflow(created);
+      setActiveEdge(null);
+      toast.success(`Draft Plan Ready (${created.total_steps} steps) — review DAG before running`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to generate draft plan");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleStepDAG = async () => {
     try {
       let targetWf = workflow;
@@ -748,6 +775,15 @@ export default function WorkflowsPage() {
             </button>
 
             <button
+              onClick={handleDraftPlan}
+              disabled={loading}
+              className="glass-pill px-5 py-2.5 rounded-full text-xs font-semibold text-[#1C1921] flex items-center gap-2 hover:bg-white disabled:opacity-50 cursor-pointer"
+            >
+              <GitBranch className="w-4 h-4 text-purple-700" />
+              Draft Plan Only
+            </button>
+
+            <button
               onClick={handleStepDAG}
               disabled={loading}
               className="glass-pill px-5 py-2.5 rounded-full text-xs font-semibold text-[#1C1921] flex items-center gap-2 hover:bg-white disabled:opacity-50 cursor-pointer"
@@ -787,6 +823,12 @@ export default function WorkflowsPage() {
                     {stepResult?.pending_approval?.description ||
                       "A high-impact write or external action is paused awaiting your sign-off."}
                   </p>
+                  <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-amber-900 bg-white/70 rounded-xl p-2.5 border border-amber-200">
+                    <div><strong>What changes:</strong> {stepResult?.pending_approval?.risk_level || "write"} operation in workspace</div>
+                    <div><strong>Reversible:</strong> Yes (Shadow Copy-on-Write checkpoint)</div>
+                    <div><strong>Blast scope:</strong> Target sandbox + audit ledger</div>
+                    <div><strong>If it fails:</strong> Rolls back to pre-step checkpoint</div>
+                  </div>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
