@@ -39,7 +39,7 @@ async def process_gesture_event(req: GestureEventRequest):
     - point_hover              -> 3D Raycasting focus in Three.js scene
     """
     wid = req.workflow_id
-    state = chief_of_staff.active_workflows.get(wid)
+    state = await chief_of_staff.get_or_hydrate_workflow(wid)
 
     if not state:
         raise HTTPException(status_code=404, detail="Workflow not found")

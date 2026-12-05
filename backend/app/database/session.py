@@ -5,6 +5,8 @@ Asynchronous Database Engine & Session Management
 
 import os
 from typing import AsyncGenerator
+from sqlalchemy import text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base
 from sqlalchemy.pool import NullPool
@@ -49,6 +51,15 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db():
-    """Create all tables in development/testing mode."""
+    """Create all tables and safely migrate additive Phase 1 columns."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if is_sqlite:
+            cols_res = await conn.execute(text("PRAGMA table_info(workflows)"))
+            existing_cols = {row[1] for row in cols_res.fetchall()}
+            for col_name in ("tenant_id", "project_id"):
+                if col_name not in existing_cols:
+                    await conn.execute(text(f"ALTER TABLE workflows ADD COLUMN {col_name} VARCHAR(36)"))
+        else:
+            await conn.execute(text("ALTER TABLE workflows ADD COLUMN IF NOT EXISTS tenant_id VARCHAR(36)"))
+            await conn.execute(text("ALTER TABLE workflows ADD COLUMN IF NOT EXISTS project_id VARCHAR(36)"))

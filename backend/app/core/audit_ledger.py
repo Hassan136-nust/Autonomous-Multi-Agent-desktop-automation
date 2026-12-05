@@ -8,6 +8,8 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class AuditEntry:
@@ -129,8 +131,70 @@ class HashChainedAuditLedger:
             "status": "verified"
         }
 
-    def export_json(self) -> List[Dict[str, Any]]:
+    def export_json(self, workflow_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        if workflow_id:
+            return [entry.to_dict() for entry in self.chain if entry.workflow_id == workflow_id]
         return [entry.to_dict() for entry in self.chain]
+
+    async def flush_to_db(self, session: AsyncSession) -> int:
+        """Persist any unsaved in-memory audit entries into audit_chain_records."""
+        from app.database.models import AuditChainRecord
+
+        existing = (
+            await session.execute(select(AuditChainRecord.entry_index))
+        ).scalars().all()
+        existing_set = set(existing)
+        added = 0
+        for entry in self.chain:
+            if entry.index not in existing_set:
+                session.add(
+                    AuditChainRecord(
+                        entry_index=entry.index,
+                        timestamp=entry.timestamp,
+                        workflow_id=entry.workflow_id,
+                        event_type=entry.event_type,
+                        actor=entry.actor,
+                        payload=entry.payload,
+                        prev_hash=entry.prev_hash,
+                        hash=entry.hash_value,
+                    )
+                )
+                added += 1
+        if added > 0:
+            await session.commit()
+        return added
+
+    async def sync_with_db(self, session: AsyncSession) -> None:
+        """Load persisted audit entries on cold start, then flush newer runtime entries."""
+        from app.database.models import AuditChainRecord
+
+        rows = (
+            await session.execute(
+                select(AuditChainRecord).order_by(AuditChainRecord.entry_index.asc())
+            )
+        ).scalars().all()
+        if not self.chain and rows:
+            self.chain = [
+                AuditEntry(
+                    index=r.entry_index,
+                    timestamp=r.timestamp,
+                    workflow_id=r.workflow_id,
+                    event_type=r.event_type,
+                    actor=r.actor,
+                    payload=r.payload or {},
+                    prev_hash=r.prev_hash,
+                    hash_value=r.hash,
+                )
+                for r in rows
+            ]
+        elif self.chain and not rows:
+            await self.flush_to_db(session)
+        elif self.chain and rows:
+            # If process restarted and new in-memory entries started at index 0 while DB had prior rows,
+            # preserve in-memory tamper tests without corrupting the chain, or flush newer indices.
+            max_db = rows[-1].entry_index
+            if len(self.chain) - 1 > max_db and self.chain[max_db].hash_value == rows[-1].hash:
+                await self.flush_to_db(session)
 
 
 # Global singleton instance for in-memory tracking & runtime persistence

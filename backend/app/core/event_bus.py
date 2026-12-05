@@ -5,6 +5,7 @@ Human-Governed Autonomous Multi-Agent Desktop Automation Platform & AI Chief of 
 """
 
 import asyncio
+import uuid
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 import socketio
@@ -31,6 +32,8 @@ class EventBus:
         and to the global monitoring room 'global:3d_universe'.
         """
         envelope = {
+            "id": str(uuid.uuid4()),
+            "schema_version": "1.0",
             "event_type": event_type,
             "workflow_id": workflow_id,
             "agent_id": agent_id or "system",

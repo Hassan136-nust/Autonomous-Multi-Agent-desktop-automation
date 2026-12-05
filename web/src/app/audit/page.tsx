@@ -10,11 +10,15 @@ export default function AuditPage() {
   const [entries, setEntries] = useState<any[]>([]);
   const [integrity, setIntegrity] = useState<"VERIFIED" | "TAMPERED">("VERIFIED");
   const [headHash, setHeadHash] = useState<string>("");
+  const [workflowFilter, setWorkflowFilter] = useState<string>("");
 
   const loadAudit = useCallback(async () => {
     try {
+      const q = workflowFilter.trim()
+        ? `?workflow_id=${encodeURIComponent(workflowFilter.trim())}`
+        : "";
       const [ledger, verify] = await Promise.all([
-        apiFetch<any>("/api/v1/audit/ledger"),
+        apiFetch<any>(`/api/v1/audit/ledger${q}`),
         apiFetch<any>("/api/v1/audit/verify"),
       ]);
       setEntries((ledger.chain || []).slice().reverse());
@@ -24,7 +28,7 @@ export default function AuditPage() {
     } catch {
       setEntries([]);
     }
-  }, []);
+  }, [workflowFilter]);
 
   useEffect(() => {
     loadAudit();
@@ -49,7 +53,13 @@ export default function AuditPage() {
               SHA-256 Hash-Chained Audit Ledger
             </h1>
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <input
+              value={workflowFilter}
+              onChange={(e) => setWorkflowFilter(e.target.value)}
+              placeholder="Filter by workflow_id..."
+              className="rounded-full bg-white/85 border border-[#C7B5E2]/60 px-3.5 py-2 text-xs font-mono text-[#1C1921] focus:outline-none w-52"
+            />
             <button
               onClick={handleVerify}
               className="glass-pill px-4 py-2 rounded-full text-xs font-semibold text-[#585066] hover:text-[#1C1921] flex items-center gap-1.5 cursor-pointer"

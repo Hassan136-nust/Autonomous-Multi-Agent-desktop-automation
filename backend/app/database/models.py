@@ -28,6 +28,23 @@ class Tenant(Base):
     created_at = Column(DateTime, default=utc_now_naive)
 
     users = relationship("User", back_populates="tenant", cascade="all, delete-orphan")
+    projects = relationship("Project", back_populates="tenant", cascade="all, delete-orphan")
+
+
+class Project(Base):
+    """Scoped workspace/repository root with allowed commands and policy profile (Phase 1)."""
+    __tablename__ = "projects"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    tenant_id = Column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True)
+    name = Column(String(255), nullable=False)
+    root_path = Column(Text, nullable=False, default="./sandbox")
+    repo_url = Column(Text, nullable=True)
+    policy_profile = Column(String(100), default="default-zero-trust")
+    allowed_commands = Column(JSON, default=list)
+    created_at = Column(DateTime, default=utc_now_naive)
+
+    tenant = relationship("Tenant", back_populates="projects")
 
 
 class User(Base):
@@ -64,6 +81,8 @@ class Workflow(Base):
     __tablename__ = "workflows"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
+    tenant_id = Column(String(36), nullable=True, index=True)
+    project_id = Column(String(36), nullable=True, index=True)
     user_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     mode = Column(String(50), nullable=False)  # chief_of_staff, business_ops, deep_research, it_admin
     goal = Column(Text, nullable=False)
@@ -144,6 +163,20 @@ class AuditLedgerEntry(Base):
     prev_hash = Column(String(64), nullable=False)
     hash = Column(String(64), nullable=False)
     created_at = Column(DateTime, default=utc_now_naive)
+
+
+class AuditChainRecord(Base):
+    """Restart-safe SHA-256 audit chain table accepting both workflow UUIDs and system scopes."""
+    __tablename__ = "audit_chain_records"
+
+    entry_index = Column(Integer, primary_key=True)
+    timestamp = Column(String(64), nullable=False)
+    workflow_id = Column(String(64), nullable=False, index=True)
+    event_type = Column(String(100), nullable=False)
+    actor = Column(String(100), nullable=False)
+    payload = Column(JSON, nullable=False)
+    prev_hash = Column(String(64), nullable=False)
+    hash = Column(String(64), nullable=False)
 
 
 class OutboxEvent(Base):

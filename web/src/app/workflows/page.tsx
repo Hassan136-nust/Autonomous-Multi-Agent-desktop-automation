@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
+import { ProjectSelector, ProjectItem } from "@/components/layout/ProjectSelector";
 import { ShadowAndDocsPanel } from "@/components/workspace/ShadowAndDocsPanel";
 import { apiFetch } from "@/lib/api";
 import { useOrrerySocket } from "@/lib/socket";
@@ -221,6 +222,7 @@ function mapAgentRoleToIdx(role?: string): number {
 export default function WorkflowsPage() {
   const [mode, setMode] = useState("chief_of_staff");
   const [goal, setGoal] = useState("");
+  const [activeProject, setActiveProject] = useState<ProjectItem | null>(null);
   const [workflow, setWorkflow] = useState<any>(null);
   const [reactOutput, setReactOutput] = useState<any>(null);
   const [stepResult, setStepResult] = useState<any>(null);
@@ -289,7 +291,11 @@ export default function WorkflowsPage() {
     try {
       const created = await apiFetch<any>("/api/v1/workflows", {
         method: "POST",
-        body: JSON.stringify({ mode, goal: goal.trim() }),
+        body: JSON.stringify({
+          mode,
+          goal: goal.trim(),
+          project_id: activeProject?.id || null,
+        }),
       });
       setWorkflow(created);
 
@@ -329,7 +335,11 @@ export default function WorkflowsPage() {
     try {
       const created = await apiFetch<any>("/api/v1/workflows", {
         method: "POST",
-        body: JSON.stringify({ mode, goal: goal.trim() }),
+        body: JSON.stringify({
+          mode,
+          goal: goal.trim(),
+          project_id: activeProject?.id || null,
+        }),
       });
       setWorkflow(created);
       setActiveEdge(null);
@@ -465,7 +475,8 @@ export default function WorkflowsPage() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <ProjectSelector onProjectChange={setActiveProject} />
             {workflow && (
               <button
                 onClick={handleReset}

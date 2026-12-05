@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
+import { ProjectSelector } from "@/components/layout/ProjectSelector";
 import {
   AgentUniverse3D,
   BlastRadiusData,
@@ -118,7 +119,8 @@ export default function DashboardPage() {
               Executive Governance Dashboard
             </h1>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <ProjectSelector />
             <div className="glass-pill px-4 py-2 rounded-full text-xs font-mono text-[#1C1921] flex items-center gap-2">
               <span
                 className={`w-2 h-2 rounded-full ${

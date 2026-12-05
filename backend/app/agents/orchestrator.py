@@ -16,14 +16,21 @@ from app.risk_engine.policy import PolicyGateway
 from app.core.audit_ledger import audit_ledger
 from app.core.event_bus import event_bus
 from app.core.security import create_scoped_approval_token
+from app.services.workflow_service import WorkflowPersistenceService
 
 
 class ChiefOfStaffOrchestrator:
     def __init__(self):
-        # In-memory active workflow state store
+        # In-memory active workflow state store (backed by PostgreSQL checkpoints)
         self.active_workflows: Dict[str, WorkflowState] = {}
 
-    def create_workflow(self, mode: str, goal: str) -> WorkflowState:
+    def create_workflow(
+        self,
+        mode: str,
+        goal: str,
+        project_id: Optional[str] = None,
+        tenant_id: Optional[str] = None,
+    ) -> WorkflowState:
         workflow_id = str(uuid.uuid4())
         plan = PlannerAgent.decompose_goal(workflow_id, mode, goal)
 
@@ -31,6 +38,8 @@ class ChiefOfStaffOrchestrator:
             workflow_id=workflow_id,
             goal=goal,
             mode=mode,
+            project_id=project_id,
+            tenant_id=tenant_id,
             status="planned",
             current_step=0,
             total_steps=len(plan),
@@ -43,10 +52,57 @@ class ChiefOfStaffOrchestrator:
             workflow_id=workflow_id,
             event_type="workflow.created",
             actor="chief_of_staff",
-            payload={"goal": goal, "mode": mode, "total_steps": len(plan)}
+            payload={
+                "goal": goal,
+                "mode": mode,
+                "project_id": project_id,
+                "total_steps": len(plan),
+            }
         )
 
         return state
+
+    async def get_or_hydrate_workflow(self, workflow_id: str) -> Optional[WorkflowState]:
+        """Return workflow from memory, or rehydrate from PostgreSQL checkpoint after restart."""
+        state = self.active_workflows.get(workflow_id)
+        if state is not None:
+            return state
+        try:
+            row = await WorkflowPersistenceService.load_workflow_record(workflow_id)
+        except Exception:
+            row = None
+        if row is None:
+            return None
+
+        cp = row.checkpoint_state if isinstance(row.checkpoint_state, dict) else {}
+        if "plan_dag" in cp and "workflow_id" in cp:
+            state = WorkflowState(**cp)
+            state.status = row.status or state.status
+        else:
+            plan = PlannerAgent.decompose_goal(row.id, row.mode, row.goal)
+            state = WorkflowState(
+                workflow_id=row.id,
+                goal=row.goal,
+                mode=row.mode,
+                project_id=row.project_id,
+                tenant_id=row.tenant_id,
+                status=row.status or "planned",
+                current_step=0,
+                total_steps=len(plan),
+                plan_dag=plan,
+            )
+        self.active_workflows[workflow_id] = state
+        return state
+
+    async def persist_state(self, state: WorkflowState) -> None:
+        try:
+            await WorkflowPersistenceService.update_workflow_status(
+                workflow_id=state.workflow_id,
+                status=state.status,
+                checkpoint_state=state.model_dump(),
+            )
+        except Exception:
+            pass
 
     async def execute_step(self, workflow_id: str) -> Dict[str, Any]:
         """
