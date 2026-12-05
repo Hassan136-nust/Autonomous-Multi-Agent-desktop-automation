@@ -26,6 +26,14 @@ export const ProjectSelector: React.FC<ProjectSelectorProps> = ({ onProjectChang
   const [newName, setNewName] = useState("");
   const [newRoot, setNewRoot] = useState("./sandbox");
   const [creating, setCreating] = useState(false);
+  const [isDesktopEmbed, setIsDesktopEmbed] = useState(false);
+
+  useEffect(() => {
+    setIsDesktopEmbed(
+      typeof window !== "undefined" &&
+        (window.self !== window.top || window.location.search.includes("desktop=1"))
+    );
+  }, []);
 
   const loadContext = useCallback(async () => {
     try {
@@ -132,6 +140,11 @@ export const ProjectSelector: React.FC<ProjectSelectorProps> = ({ onProjectChang
         <span className="glass-pill px-3 py-1.5 rounded-full text-[11px] font-mono text-[#1C1921] flex items-center gap-1.5">
           <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
           {userEmail}
+        </span>
+      ) : isDesktopEmbed ? (
+        <span className="glass-pill px-3 py-1.5 rounded-full text-[11px] font-mono text-[#1C1921] flex items-center gap-1.5">
+          <UserCheck className="w-3.5 h-3.5 text-[#583996]" />
+          Desktop Operator
         </span>
       ) : (
         <Link

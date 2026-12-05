@@ -61,19 +61,8 @@ async def approve_egress_domain(req: ApproveDomainRequest):
 
 @router.get("/evals/benchmark")
 async def run_security_eval_benchmark():
-    report = evals_engine.run_security_benchmark()
-    audit_ledger.append(
-        "governance",
-        "evals.benchmark_completed",
-        "evals_engine",
-        {
-            "total_cases": report["total_cases"],
-            "passed_cases": report["passed_cases"],
-            "pass_rate_pct": report["pass_rate_pct"],
-            "p95_latency_ms": report["p95_latency_ms"],
-        },
-    )
-    return report
+    """Read-only red-team benchmark snapshot (does not append spam to audit ledger on page load)."""
+    return evals_engine.run_security_benchmark()
 
 
 @router.post("/blast-radius")

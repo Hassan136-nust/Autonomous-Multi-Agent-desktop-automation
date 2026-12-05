@@ -82,6 +82,11 @@ html.lenis body {
   border-bottom-left-radius: 24px;
 }
 
+/* Desktop WebView2 shell removes redundant left sidebar gutter */
+body.desktop-embedded .pl-24 {
+  padding-left: 1.5rem !important;
+}
+
 /* Pulse radar effect for explore button */
 @keyframes radar-pulse {
   0% {

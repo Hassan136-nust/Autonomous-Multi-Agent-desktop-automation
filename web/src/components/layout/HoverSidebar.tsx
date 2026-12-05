@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
@@ -25,7 +25,24 @@ const NAV_ITEMS = [
 
 export const HoverSidebar: React.FC = () => {
   const [isHovered, setIsHovered] = useState(false);
+  const [isDesktopEmbed, setIsDesktopEmbed] = useState(false);
   const pathname = usePathname();
+
+  useEffect(() => {
+    const embedded =
+      typeof window !== "undefined" &&
+      (window.self !== window.top || window.location.search.includes("desktop=1"));
+    setIsDesktopEmbed(embedded);
+    if (embedded) {
+      document.body.classList.add("desktop-embedded");
+    } else {
+      document.body.classList.remove("desktop-embedded");
+    }
+  }, []);
+
+  if (isDesktopEmbed) {
+    return null;
+  }
 
   return (
     <motion.aside

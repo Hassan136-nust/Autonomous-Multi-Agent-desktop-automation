@@ -64,8 +64,13 @@ export default function DashboardPage() {
         const entries = (d.chain || []).slice().reverse();
         setAuditEntries(entries);
         if (entries.length > 0) {
+          const filtered = entries.filter(
+            (e: any, idx: number, arr: any[]) =>
+              idx === 0 ||
+              `${e.event_type}:${e.actor}` !== `${arr[idx - 1].event_type}:${arr[idx - 1].actor}`
+          );
           setLogs((prev) => [
-            ...entries.slice(0, 6).map((e: any) => `[AUDIT] ${e.event_type} · ${e.actor}`),
+            ...filtered.slice(0, 8).map((e: any) => `[AUDIT] ${e.event_type} · ${e.actor}`),
             ...prev,
           ]);
         }

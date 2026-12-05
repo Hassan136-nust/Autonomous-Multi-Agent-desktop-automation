@@ -226,11 +226,7 @@ class CompanionBridge:
         route = str(args.get("route") or "hud")
         if self._window is None:
             return False
-        if route == "hud":
-            self._window.load_url(self._hud_url)
-        else:
-            suffix = route if route.startswith("/") else f"/{route}"
-            self._window.load_url(f"{self.web_url}{suffix}")
+        self._window.evaluate_js(f"window.switchDesktopRoute({json.dumps(route)})")
         self._window.show()
         return True
 

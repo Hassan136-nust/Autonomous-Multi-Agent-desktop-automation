@@ -20,7 +20,7 @@ export const UNIVERSE_AGENTS: UniverseAgentNode[] = [
     role: "Orchestrates 8-agent swarm graph & enforces workflow state transitions",
     avatar: "/robot.png",
     color: "#A855F7",
-    position: [0, 0.5, 0],
+    position: [0, 0.3, 0],
   },
   {
     id: "planner",
@@ -28,7 +28,7 @@ export const UNIVERSE_AGENTS: UniverseAgentNode[] = [
     role: "Builds multi-step DAG & tags read/write/destructive risk levels",
     avatar: "/agents/agent-supervisor.jpg",
     color: "#6366F1",
-    position: [-5.4, 2.3, -2.4],
+    position: [-4.6, 1.9, -2.0],
   },
   {
     id: "research",
@@ -36,7 +36,7 @@ export const UNIVERSE_AGENTS: UniverseAgentNode[] = [
     role: "Queries pgvector RAG, AST context & external documentation sources",
     avatar: "/agents/agent-researcher.jpg",
     color: "#38BDF8",
-    position: [-5.0, -1.5, 3.8],
+    position: [-4.3, -1.2, 3.0],
   },
   {
     id: "coding",
@@ -44,7 +44,7 @@ export const UNIVERSE_AGENTS: UniverseAgentNode[] = [
     role: "Synthesizes code edits & patches inside CoW Shadow Workspace",
     avatar: "/agents/agent-worker.jpg",
     color: "#34D399",
-    position: [5.2, 2.2, -2.0],
+    position: [4.6, 1.9, -1.8],
   },
   {
     id: "testing",
@@ -52,7 +52,7 @@ export const UNIVERSE_AGENTS: UniverseAgentNode[] = [
     role: "Runs pytest / Vitest sandboxes & loops bug reports back to Coding",
     avatar: "/agents/agent-validator.jpg",
     color: "#2DD4BF",
-    position: [5.0, -1.6, 3.8],
+    position: [4.3, -1.2, 3.0],
   },
   {
     id: "security",
@@ -60,7 +60,7 @@ export const UNIVERSE_AGENTS: UniverseAgentNode[] = [
     role: "AST parser, prompt-injection shield, canary guard & 5-factor PRE",
     avatar: "/agents/agent-security.jpg",
     color: "#FBBF24",
-    position: [0, 4.1, -5.0],
+    position: [0, 3.0, -3.8],
   },
   {
     id: "execution",
@@ -68,7 +68,7 @@ export const UNIVERSE_AGENTS: UniverseAgentNode[] = [
     role: "Runs host-hardened terminal, filesystem & egress-checked browser tools",
     avatar: "/agents/agent-risk.jpg",
     color: "#FB923C",
-    position: [-2.4, -3.4, -3.8],
+    position: [-2.1, -2.4, -2.8],
   },
   {
     id: "verification",
@@ -76,7 +76,7 @@ export const UNIVERSE_AGENTS: UniverseAgentNode[] = [
     role: "Audits final outputs, SHA-256 chain integrity & policy compliance",
     avatar: "/login-robot.png",
     color: "#F472B6",
-    position: [2.4, -3.2, -3.8],
+    position: [2.1, -2.4, -2.8],
   },
 ];
 
@@ -269,7 +269,7 @@ export const AgentUniverse3D: React.FC<AgentUniverse3DProps> = ({
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 520;
     const camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 100);
-    camera.position.set(0, 5.2, 14.5);
+    camera.position.set(0, 3.4, 17.8);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     renderer.setSize(width, height);
@@ -465,8 +465,8 @@ export const AgentUniverse3D: React.FC<AgentUniverse3DProps> = ({
         }
       } else {
         cameraTargetRef.current = {
-          pos: new THREE.Vector3(0, 5.2, 14.5),
-          lookAt: new THREE.Vector3(0, 0.4, 0),
+          pos: new THREE.Vector3(0, 3.4, 17.8),
+          lookAt: new THREE.Vector3(0, 0.2, 0),
         };
       }
     };
