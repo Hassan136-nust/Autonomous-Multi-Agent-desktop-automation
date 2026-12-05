@@ -37,6 +37,7 @@ class CommandSafetyParser:
         re.compile(r"curl.*\|\s*(bash|sh)", re.IGNORECASE),     # Remote script execution pipe
         re.compile(r"wget.*\|\s*(bash|sh)", re.IGNORECASE),
         re.compile(r">\s*/dev/sd[a-z]", re.IGNORECASE),          # Overwriting block devices
+        re.compile(r"\bdd\b.*\bof=/dev/", re.IGNORECASE),        # Raw disk writes via dd
     ]
 
     @classmethod
