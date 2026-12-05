@@ -26,3 +26,27 @@ def test_governance_policies_and_egress_allowlist():
         ok = client.post("/api/v1/governance/egress/approve", json={"domain": "api.stripe.com"})
         assert ok.status_code == 200
         assert "api.stripe.com" in ok.json()["allowed_domains"]
+
+
+def test_governance_blast_radius_endpoints():
+    with TestClient(app) as client:
+        active = client.get("/api/v1/governance/blast-radius/active")
+        assert active.status_code == 200
+        data = active.json()
+        assert "volumetric_radius" in data
+        assert "nodes" in data
+        assert len(data["nodes"]) >= 1
+
+        custom = client.post(
+            "/api/v1/governance/blast-radius",
+            json={
+                "target_resource": "auth/session.py",
+                "risk_score": 78.0,
+                "risk_level": "CRITICAL",
+                "dependent_resources": ["api/auth.py", "tests/test_auth_cookies.py"],
+            },
+        )
+        assert custom.status_code == 200
+        c_data = custom.json()
+        assert c_data["risk_level"] == "CRITICAL"
+        assert c_data["total_impacted_nodes"] == 3

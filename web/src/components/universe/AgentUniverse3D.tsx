@@ -1,0 +1,603 @@
+"use client";
+
+import React, { useEffect, useRef } from "react";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+
+export interface UniverseAgentNode {
+  id: string;
+  label: string;
+  role: string;
+  avatar: string;
+  color: string;
+  position: [number, number, number];
+}
+
+export const UNIVERSE_AGENTS: UniverseAgentNode[] = [
+  {
+    id: "supervisor",
+    label: "Supervisor",
+    role: "Orchestrates workflow graph & routes verified tasks",
+    avatar: "/robot.png",
+    color: "#A855F7",
+    position: [0, 0.4, 0],
+  },
+  {
+    id: "planner",
+    label: "Planner",
+    role: "Builds multi-step DAG & tags read/write/destructive risk",
+    avatar: "/agents/agent-supervisor.jpg",
+    color: "#6366F1",
+    position: [-5.0, 2.2, -2.5],
+  },
+  {
+    id: "researcher",
+    label: "Researcher",
+    role: "Queries Tavily web search & Supabase pgvector RAG",
+    avatar: "/agents/agent-researcher.jpg",
+    color: "#38BDF8",
+    position: [-4.6, -1.6, 3.6],
+  },
+  {
+    id: "worker",
+    label: "Worker",
+    role: "Executes tools & stages Copy-on-Write Shadow diffs",
+    avatar: "/agents/agent-worker.jpg",
+    color: "#34D399",
+    position: [4.8, 2.0, -2.2],
+  },
+  {
+    id: "validator",
+    label: "Validator",
+    role: "Audits outputs, arithmetic & policy compliance",
+    avatar: "/agents/agent-validator.jpg",
+    color: "#F472B6",
+    position: [4.4, -1.7, 3.8],
+  },
+  {
+    id: "security",
+    label: "Risk & Shield",
+    role: "AST parser, prompt-injection shield & Risk Gate",
+    avatar: "/agents/agent-security.jpg",
+    color: "#FBBF24",
+    position: [0, 3.8, -4.8],
+  },
+];
+
+export interface BlastRadiusData {
+  target: string;
+  risk_level: string;
+  risk_score: number;
+  volumetric_radius: number;
+  primary_color: string;
+  total_impacted_nodes: number;
+  nodes: Array<{
+    id: string;
+    name: string;
+    type: string;
+    position: [number, number, number];
+    risk_score: number;
+    color: string;
+    radius: number;
+  }>;
+  edges: Array<{
+    source: string;
+    target: string;
+    thickness: number;
+  }>;
+}
+
+interface AgentUniverse3DProps {
+  activeAgentIdx: number;
+  activeHandoff: { from: number; to: number; message: string } | null;
+  blastRadius: BlastRadiusData | null;
+  showBlastRadius: boolean;
+  selectedAgentIdx: number;
+  onSelectAgent: (idx: number) => void;
+  onSelectBlastNode?: (node: BlastRadiusData["nodes"][0] | null) => void;
+}
+
+function createSoftDotTexture(): THREE.CanvasTexture {
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, "rgba(255,255,255,1)");
+    grad.addColorStop(0.35, "rgba(255,255,255,0.85)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createCircularAvatarTexture(
+  imgSrc: string,
+  ringColor: string
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+
+  const drawFrame = (img?: HTMLImageElement) => {
+    if (!ctx) return;
+    ctx.clearRect(0, 0, size, size);
+
+    // Subtle dark backing inside circle
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2 - 12, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.clip();
+
+    if (img) {
+      const aspect = img.width / img.height || 1;
+      let drawW = size - 20;
+      let drawH = drawW / aspect;
+      if (drawH < size - 20) {
+        drawH = size - 20;
+        drawW = drawH * aspect;
+      }
+      ctx.drawImage(img, (size - drawW) / 2, 10, drawW, drawH);
+    }
+    ctx.restore();
+
+    // Glowing border ring
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2 - 10, 0, Math.PI * 2);
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = ringColor;
+    ctx.stroke();
+
+    // Crisp inner white rim
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2 - 15, 0, Math.PI * 2);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(255,255,255,0.9)";
+    ctx.stroke();
+  };
+
+  drawFrame();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.onload = () => {
+    drawFrame(image);
+    texture.needsUpdate = true;
+  };
+  image.src = imgSrc;
+
+  return texture;
+}
+
+function buildFibonacciDotSphere(count: number, radius: number, colorHex: string, dotTexture: THREE.Texture) {
+  const positions = new Float32Array(count * 3);
+  const goldenRatio = (1 + Math.sqrt(5)) / 2;
+  for (let i = 0; i < count; i++) {
+    const theta = (2 * Math.PI * i) / goldenRatio;
+    const phi = Math.acos(1 - (2 * (i + 0.5)) / count);
+    positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+    positions[i * 3 + 1] = radius * Math.cos(phi);
+    positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.userData.basePositions = new Float32Array(positions);
+
+  const mat = new THREE.PointsMaterial({
+    size: 0.22,
+    map: dotTexture,
+    color: new THREE.Color(colorHex),
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  return new THREE.Points(geo, mat);
+}
+
+export const AgentUniverse3D: React.FC<AgentUniverse3DProps> = ({
+  activeAgentIdx,
+  activeHandoff,
+  blastRadius,
+  showBlastRadius,
+  selectedAgentIdx,
+  onSelectAgent,
+  onSelectBlastNode,
+}) => {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const stateRef = useRef({
+    activeAgentIdx,
+    activeHandoff,
+    selectedAgentIdx,
+    showBlastRadius,
+  });
+  stateRef.current = { activeAgentIdx, activeHandoff, selectedAgentIdx, showBlastRadius };
+
+  const blastGroupRef = useRef<THREE.Group | null>(null);
+  const dotTextureRef = useRef<THREE.CanvasTexture | null>(null);
+  const cameraTargetRef = useRef<{ pos: THREE.Vector3; lookAt: THREE.Vector3 } | null>(null);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#0D0A18");
+    scene.fog = new THREE.FogExp2("#0D0A18", 0.025);
+
+    const width = container.clientWidth || 800;
+    const height = container.clientHeight || 520;
+    const camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 100);
+    camera.position.set(0, 5.2, 14.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 4;
+    controls.maxDistance = 26;
+
+    const dotTexture = createSoftDotTexture();
+    dotTextureRef.current = dotTexture;
+
+    // Ambient space dust (subtle pastel dots)
+    const starCount = 420;
+    const starPositions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      starPositions[i * 3] = (Math.random() - 0.5) * 44;
+      starPositions[i * 3 + 1] = (Math.random() - 0.5) * 28;
+      starPositions[i * 3 + 2] = (Math.random() - 0.5) * 44;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+    const starField = new THREE.Points(
+      starGeo,
+      new THREE.PointsMaterial({
+        size: 0.14,
+        map: dotTexture,
+        color: "#C4B5FD",
+        transparent: true,
+        opacity: 0.38,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    scene.add(starField);
+
+    // Central OpenAI-style breathing Fibonacci Dot-Sphere core
+    const centralDotOrb = buildFibonacciDotSphere(260, 1.85, "#A78BFA", dotTexture);
+    centralDotOrb.position.set(0, 0.4, 0);
+    scene.add(centralDotOrb);
+
+    // Build 6 Agent Hologram Sprites + Cute Orbiting Dot Halos
+    const agentGroups: THREE.Group[] = [];
+    const clickableMeshes: THREE.Object3D[] = [];
+    const agentDotHalos: THREE.Points[] = [];
+
+    UNIVERSE_AGENTS.forEach((agent, idx) => {
+      const group = new THREE.Group();
+      group.position.set(...agent.position);
+
+      // Cute floating OpenAI-style particle-dot halo around each agent portrait
+      const haloCount = idx === 0 ? 72 : 54;
+      const haloOrb = buildFibonacciDotSphere(
+        haloCount,
+        idx === 0 ? 1.35 : 1.15,
+        agent.color,
+        dotTexture
+      );
+      (haloOrb.material as THREE.PointsMaterial).size = 0.16;
+      group.add(haloOrb);
+      agentDotHalos.push(haloOrb);
+
+      // Circular Holographic Robot Portrait Sprite
+      const tex = createCircularAvatarTexture(agent.avatar, agent.color);
+      const spriteMat = new THREE.SpriteMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+      });
+      const sprite = new THREE.Sprite(spriteMat);
+      sprite.scale.set(idx === 0 ? 1.75 : 1.5, idx === 0 ? 1.75 : 1.5, 1);
+      sprite.userData = { agentIdx: idx };
+      group.add(sprite);
+      clickableMeshes.push(sprite);
+
+      scene.add(group);
+      agentGroups.push(group);
+    });
+
+    // Curved 3D neural links between Supervisor & specialists + inter-agent pairs
+    const linkPairs: Array<[number, number]> = [
+      [0, 1],
+      [0, 2],
+      [0, 3],
+      [0, 4],
+      [0, 5],
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [4, 5],
+      [3, 5],
+    ];
+    linkPairs.forEach(([a, b]) => {
+      const p1 = new THREE.Vector3(...UNIVERSE_AGENTS[a].position);
+      const p2 = new THREE.Vector3(...UNIVERSE_AGENTS[b].position);
+      const mid = p1.clone().add(p2).multiplyScalar(0.5);
+      mid.y += 0.65;
+      const curve = new THREE.QuadraticBezierCurve3(p1, mid, p2);
+      const pts = curve.getPoints(32);
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      const lineMat = new THREE.LineBasicMaterial({
+        color: "#6D5B97",
+        transparent: true,
+        opacity: 0.28,
+      });
+      scene.add(new THREE.Line(lineGeo, lineMat));
+    });
+
+    // Active Handoff Flowing Dot Stream (OpenAI-style glowing particle packet stream)
+    const streamDotCount = 16;
+    const streamPositions = new Float32Array(streamDotCount * 3);
+    const streamGeo = new THREE.BufferGeometry();
+    streamGeo.setAttribute("position", new THREE.BufferAttribute(streamPositions, 3));
+    const streamMat = new THREE.PointsMaterial({
+      size: 0.28,
+      map: dotTexture,
+      color: "#38BDF8",
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const streamPoints = new THREE.Points(streamGeo, streamMat);
+    streamPoints.visible = false;
+    scene.add(streamPoints);
+
+    // Blast Radius Group (updated when blastRadius prop changes)
+    const blastGroup = new THREE.Group();
+    scene.add(blastGroup);
+    blastGroupRef.current = blastGroup;
+
+    // Raycaster for Click / Double-click inspection
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    const handleClick = (ev: MouseEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const blastHits = blastGroup.visible
+        ? raycaster.intersectObjects(blastGroup.children, true)
+        : [];
+      const blastNodeHit = blastHits.find((h) => h.object.userData?.blastNode);
+      if (blastNodeHit && onSelectBlastNode) {
+        onSelectBlastNode(blastNodeHit.object.userData.blastNode);
+        return;
+      }
+
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length > 0) {
+        const idx = hits[0].object.userData?.agentIdx;
+        if (typeof idx === "number") {
+          onSelectAgent(idx);
+          if (onSelectBlastNode) onSelectBlastNode(null);
+        }
+      }
+    };
+
+    const handleDblClick = (ev: MouseEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length > 0) {
+        const idx = hits[0].object.userData?.agentIdx;
+        if (typeof idx === "number") {
+          const target = new THREE.Vector3(...UNIVERSE_AGENTS[idx].position);
+          cameraTargetRef.current = {
+            pos: target.clone().add(new THREE.Vector3(0, 1.4, 5.2)),
+            lookAt: target,
+          };
+        }
+      } else {
+        cameraTargetRef.current = {
+          pos: new THREE.Vector3(0, 5.2, 14.5),
+          lookAt: new THREE.Vector3(0, 0.4, 0),
+        };
+      }
+    };
+
+    renderer.domElement.addEventListener("click", handleClick);
+    renderer.domElement.addEventListener("dblclick", handleDblClick);
+
+    const handleResize = () => {
+      if (!container) return;
+      const w = container.clientWidth || 800;
+      const h = container.clientHeight || 520;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+    window.addEventListener("resize", handleResize);
+
+    // Animation loop (60 FPS damped)
+    let animId = 0;
+    const clock = new THREE.Clock();
+
+    const animate = () => {
+      animId = requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      const { activeAgentIdx: activeIdx, activeHandoff: handoff, selectedAgentIdx: selIdx } =
+        stateRef.current;
+
+      // 1. Breathe central Fibonacci Dot-Sphere like OpenAI orb
+      centralDotOrb.rotation.y = t * 0.22;
+      centralDotOrb.rotation.x = Math.sin(t * 0.3) * 0.12;
+      const orbPos = centralDotOrb.geometry.attributes.position as THREE.BufferAttribute;
+      const orbBase = centralDotOrb.geometry.userData.basePositions as Float32Array;
+      for (let i = 0; i < orbPos.count; i++) {
+        const bx = orbBase[i * 3];
+        const by = orbBase[i * 3 + 1];
+        const bz = orbBase[i * 3 + 2];
+        const wave = 1 + 0.08 * Math.sin(t * 2.2 + i * 0.15);
+        orbPos.setXYZ(i, bx * wave, by * wave, bz * wave);
+      }
+      orbPos.needsUpdate = true;
+
+      // 2. Float agent groups & spin dot halos faster when active
+      agentGroups.forEach((grp, idx) => {
+        const baseY = UNIVERSE_AGENTS[idx].position[1];
+        grp.position.y = baseY + Math.sin(t * 1.4 + idx * 1.1) * 0.14;
+
+        const isActive = activeIdx === idx;
+        const isSelected = selIdx === idx;
+        const halo = agentDotHalos[idx];
+        halo.rotation.y = t * (isActive ? 1.6 : 0.45);
+        halo.rotation.z = t * (isActive ? 0.9 : 0.2);
+
+        const targetScale = isActive ? 1.24 : isSelected ? 1.12 : 1.0;
+        grp.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.1);
+
+        const mat = halo.material as THREE.PointsMaterial;
+        mat.opacity = isActive ? 1.0 : isSelected ? 0.85 : 0.52;
+        mat.size = isActive ? 0.22 : 0.15;
+      });
+
+      // 3. Animate traveling dot stream along active handoff curve
+      if (handoff && handoff.from !== handoff.to) {
+        const fromAgent = UNIVERSE_AGENTS[handoff.from];
+        const toAgent = UNIVERSE_AGENTS[handoff.to];
+        if (fromAgent && toAgent) {
+          streamPoints.visible = true;
+          streamMat.color.set(toAgent.color);
+          const p1 = new THREE.Vector3(...fromAgent.position);
+          const p2 = new THREE.Vector3(...toAgent.position);
+          const mid = p1.clone().add(p2).multiplyScalar(0.5);
+          mid.y += 1.1;
+          const curve = new THREE.QuadraticBezierCurve3(p1, mid, p2);
+          const attr = streamGeo.attributes.position as THREE.BufferAttribute;
+          for (let i = 0; i < streamDotCount; i++) {
+            const u = ((t * 0.75 + i / streamDotCount) % 1 + 1) % 1;
+            const pt = curve.getPoint(u);
+            attr.setXYZ(i, pt.x, pt.y, pt.z);
+          }
+          attr.needsUpdate = true;
+        }
+      } else {
+        streamPoints.visible = false;
+      }
+
+      // 4. Pulse blast radius shell if visible
+      if (blastGroup.visible) {
+        blastGroup.rotation.y = t * 0.15;
+      }
+
+      // 5. Smooth camera fly-to when user double-clicks a node
+      if (cameraTargetRef.current) {
+        camera.position.lerp(cameraTargetRef.current.pos, 0.08);
+        controls.target.lerp(cameraTargetRef.current.lookAt, 0.08);
+        if (camera.position.distanceTo(cameraTargetRef.current.pos) < 0.08) {
+          cameraTargetRef.current = null;
+        }
+      }
+
+      starField.rotation.y = t * 0.02;
+      controls.update();
+      renderer.render(scene, camera);
+    };
+    animate();
+
+    return () => {
+      cancelAnimationFrame(animId);
+      window.removeEventListener("resize", handleResize);
+      renderer.domElement.removeEventListener("click", handleClick);
+      renderer.domElement.removeEventListener("dblclick", handleDblClick);
+      controls.dispose();
+      renderer.dispose();
+      if (container.contains(renderer.domElement)) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, [onSelectAgent, onSelectBlastNode]);
+
+  // Synchronize 3D Blast Radius Volumetric Dot Shell when data or visibility updates
+  useEffect(() => {
+    const group = blastGroupRef.current;
+    const dotTex = dotTextureRef.current;
+    if (!group || !dotTex) return;
+
+    while (group.children.length > 0) {
+      group.remove(group.children[0]);
+    }
+    group.visible = showBlastRadius && Boolean(blastRadius);
+    if (!showBlastRadius || !blastRadius) return;
+
+    // Position the Blast Radius centered near Risk & Shield / Worker area
+    group.position.set(0, -1.5, 0);
+
+    // Volumetric glowing dot shell representing blast radius boundary
+    const shell = buildFibonacciDotSphere(
+      140,
+      Math.min(5.2, Math.max(2.2, blastRadius.volumetric_radius * 0.7)),
+      blastRadius.primary_color,
+      dotTex
+    );
+    (shell.material as THREE.PointsMaterial).opacity = 0.45;
+    (shell.material as THREE.PointsMaterial).size = 0.15;
+    group.add(shell);
+
+    // Affected resource dot clusters
+    blastRadius.nodes.forEach((n) => {
+      const nodeCluster = buildFibonacciDotSphere(
+        26,
+        n.type === "primary_target" ? 0.52 : 0.34,
+        n.color,
+        dotTex
+      );
+      nodeCluster.position.set(
+        n.position[0] * 0.65,
+        n.position[1] * 0.65,
+        n.position[2] * 0.65
+      );
+      nodeCluster.userData = { blastNode: n };
+
+      // Invisible hit sphere for easy raycasting
+      const hitMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.55, 8, 8),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitMesh.position.copy(nodeCluster.position);
+      hitMesh.userData = { blastNode: n };
+
+      group.add(nodeCluster);
+      group.add(hitMesh);
+    });
+  }, [blastRadius, showBlastRadius]);
+
+  return (
+    <div
+      ref={mountRef}
+      className="w-full h-[460px] sm:h-[520px] rounded-[26px] overflow-hidden cursor-grab active:cursor-grabbing"
+    />
+  );
+};

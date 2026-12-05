@@ -3,10 +3,14 @@
 Governance, Policy-as-Code & Outbound Egress Control API Router
 """
 
+from typing import List, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from app.risk_engine.yaml_policy import yaml_policy_engine
 from app.risk_engine.egress_policy import egress_gateway
+from app.risk_engine.blast_radius import BlastRadiusCalculator
+from app.agents.orchestrator import chief_of_staff
+from app.execution.shadow_ws import shadow_workspace
 from app.core.audit_ledger import audit_ledger
 from app.agents.evals import evals_engine
 
@@ -15,6 +19,13 @@ router = APIRouter(prefix="/governance", tags=["Governance & Policy-as-Code"])
 
 class ApproveDomainRequest(BaseModel):
     domain: str = Field(..., min_length=3, max_length=255, description="Domain name e.g. api.stripe.com")
+
+
+class BlastRadiusRequest(BaseModel):
+    target_resource: str = Field(..., description="Primary file, directory, or service")
+    risk_score: float = Field(default=62.0, ge=0.0, le=100.0)
+    risk_level: str = Field(default="HIGH", description="LOW | MEDIUM | HIGH | CRITICAL")
+    dependent_resources: Optional[List[str]] = None
 
 
 @router.get("/policies")
@@ -59,3 +70,57 @@ async def run_security_eval_benchmark():
         },
     )
     return report
+
+
+@router.post("/blast-radius")
+async def compute_blast_radius(req: BlastRadiusRequest):
+    return BlastRadiusCalculator.compute_3d_blast_radius(
+        target_resource=req.target_resource,
+        risk_score=req.risk_score,
+        risk_level=req.risk_level.upper(),
+        dependent_resources=req.dependent_resources or [],
+    )
+
+
+@router.get("/blast-radius/active")
+async def get_active_blast_radius():
+    """
+    Computes a live 3D Blast Radius map from any workflow currently paused at
+    the Risk Gate, staged Shadow Workspace diffs, or the most recent workflow.
+    """
+    staged = [f["relative_path"] for f in shadow_workspace.list_staged_diffs()]
+    paused_wf = next(
+        (w for w in chief_of_staff.active_workflows.values() if w.status == "awaiting_approval"),
+        None,
+    )
+    if paused_wf:
+        pa = paused_wf.pending_approval or {}
+        score = float(pa.get("risk_score", 68.0))
+        level = "CRITICAL" if score >= 75 else "HIGH"
+        deps = staged or [
+            f"workflow:{paused_wf.workflow_id[:8]}",
+            "audit_ledger.hash_chain",
+            "shadow_overlay",
+            "execution_sandbox",
+        ]
+        return BlastRadiusCalculator.compute_3d_blast_radius(
+            target_resource=pa.get("description", paused_wf.goal)[:60],
+            risk_score=score,
+            risk_level=level,
+            dependent_resources=deps,
+        )
+
+    if staged:
+        return BlastRadiusCalculator.compute_3d_blast_radius(
+            target_resource=staged[0],
+            risk_score=42.0,
+            risk_level="MEDIUM",
+            dependent_resources=staged[1:] or ["shadow_overlay", "live_sandbox"],
+        )
+
+    return BlastRadiusCalculator.compute_3d_blast_radius(
+        target_resource="sandbox_workspace",
+        risk_score=18.0,
+        risk_level="LOW",
+        dependent_resources=["rag_documents", "audit_ledger"],
+    )

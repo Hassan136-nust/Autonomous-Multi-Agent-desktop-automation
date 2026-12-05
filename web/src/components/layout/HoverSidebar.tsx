@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import {
   LayoutDashboard,
   Workflow,
+  Box,
   ShieldAlert,
   FileCheck2,
   Settings,
@@ -16,6 +17,7 @@ import {
 const NAV_ITEMS = [
   { id: "dashboard", label: "Executive Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { id: "workflows", label: "Agent Workflows", href: "/workflows", icon: Workflow, badge: "LIVE" },
+  { id: "universe", label: "3D Agent Universe", href: "/universe", icon: Box, badge: "3D" },
   { id: "approvals", label: "Gesture & Risk Gate", href: "/approvals", icon: ShieldAlert, badge: "HITL" },
   { id: "audit", label: "SHA-256 Audit Ledger", href: "/audit", icon: FileCheck2 },
   { id: "settings", label: "Governance & Pairing", href: "/settings", icon: Settings },
