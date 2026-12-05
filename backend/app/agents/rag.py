@@ -7,6 +7,8 @@ Human-Governed Autonomous Multi-Agent Desktop Automation Platform & AI Chief of 
 import math
 import re
 from typing import List, Dict, Any, Optional
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.agents.pgvector_store import PgVectorHNSWStore
 
 
 class DocumentChunk:
@@ -102,6 +104,64 @@ class SemanticRAGEngine:
 
         results.sort(key=lambda x: x["similarity_score"], reverse=True)
         return results[:top_k]
+
+    async def sync_defaults_to_db(self, session: AsyncSession) -> None:
+        """Seed default corporate policies into persistent storage if empty."""
+        existing = await PgVectorHNSWStore.list_documents(session)
+        if not existing:
+            for d in self.documents:
+                await PgVectorHNSWStore.upsert_document(
+                    session=session,
+                    doc_id=d.doc_id,
+                    title=d.title,
+                    content=d.content,
+                    category=d.category,
+                    metadata=d.metadata,
+                )
+
+    async def ingest_persistent(
+        self,
+        session: AsyncSession,
+        doc_id: str,
+        title: str,
+        content: str,
+        category: str = "general",
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> str:
+        self.add_document(doc_id=doc_id, title=title, content=content, category=category, metadata=metadata)
+        await PgVectorHNSWStore.upsert_document(
+            session=session,
+            doc_id=doc_id,
+            title=title,
+            content=content,
+            category=category,
+            metadata=metadata,
+        )
+        return PgVectorHNSWStore.storage_backend()
+
+    async def list_persistent(self, session: AsyncSession) -> List[Dict[str, Any]]:
+        await self.sync_defaults_to_db(session)
+        return await PgVectorHNSWStore.list_documents(session)
+
+    async def retrieve_persistent(
+        self,
+        session: AsyncSession,
+        query: str,
+        top_k: int = 3,
+        category: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        await self.sync_defaults_to_db(session)
+        matches = await PgVectorHNSWStore.query_similar(
+            session=session,
+            query_text=query,
+            top_k=top_k,
+            category=category,
+        )
+        return matches if matches else self.retrieve(query, top_k=top_k, category=category)
+
+    async def delete_persistent(self, session: AsyncSession, doc_id: str) -> bool:
+        self.documents = [d for d in self.documents if d.doc_id != doc_id]
+        return await PgVectorHNSWStore.delete_document(session, doc_id)
 
 
 # Global singleton RAG engine instance
