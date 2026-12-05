@@ -50,7 +50,7 @@ class ChiefOfStaffOrchestrator:
         )
         self.active_workflows[workflow_id] = state
 
-        # Record creation in tamper-evident audit ledger
+        # Record creation in tamper-evident audit ledger & 10.3 initialization events
         audit_ledger.append(
             workflow_id=workflow_id,
             event_type="workflow.created",
@@ -61,6 +61,18 @@ class ChiefOfStaffOrchestrator:
                 "project_id": project_id,
                 "total_steps": len(plan),
             }
+        )
+        event_bus.record_sync_event(
+            "agent.initialized",
+            workflow_id,
+            {"agent": "supervisor", "mode": mode, "total_steps": len(plan)},
+            agent_id="supervisor",
+        )
+        event_bus.record_sync_event(
+            "agent.initialized",
+            workflow_id,
+            {"agent": "planner", "plan_steps": len(plan)},
+            agent_id="planner",
         )
 
         return state
@@ -146,11 +158,37 @@ class ChiefOfStaffOrchestrator:
         target = task.get("target", "")
 
         # 1. Evaluate pre-execution risk via Predictive Risk Engine
+        await event_bus.emit_event(
+            "task.assigned",
+            workflow_id,
+            {
+                "step": task["step"],
+                "agent": task["assigned_agent"],
+                "task": task["description"],
+                "operation": operation,
+                "target": target,
+            },
+            agent_id=task["assigned_agent"],
+        )
+
         risk_verdict = PolicyGateway.evaluate_and_enforce(
             operation=operation,
             target_resource=target,
             payload_preview={"task_description": task["description"]},
             context={"mode": state.mode}
+        )
+
+        await event_bus.emit_event(
+            "risk.scored",
+            workflow_id,
+            {
+                "step": task["step"],
+                "agent": task["assigned_agent"],
+                "risk_score": risk_verdict["risk_score"],
+                "risk_level": risk_verdict["risk_level"],
+                "requires_approval": risk_verdict["requires_approval"],
+            },
+            agent_id="security",
         )
 
         # 2. Check if action requires human sign-off (High or Critical Risk)
@@ -215,6 +253,12 @@ class ChiefOfStaffOrchestrator:
 
         # Advance step counter & update Earned Autonomy positively
         earned_autonomy.record_outcome(agent_role, operation, "success")
+        await event_bus.emit_event(
+            "task.completed",
+            workflow_id,
+            {"step": task["step"], "agent": agent_role, "target": target},
+            agent_id=agent_role,
+        )
         state.current_step += 1
         state.logs.append(msg.model_dump())
 

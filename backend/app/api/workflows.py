@@ -194,6 +194,14 @@ async def resolve_workflow_conflict(workflow_id: str, req: ResolveConflictReques
     return res
 
 
+@router.get("/{workflow_id}/events")
+async def get_workflow_events(workflow_id: str, event_type: Optional[str] = None):
+    """Returns persisted chronological Section 10.3 events for Replay Theater."""
+    from app.core.event_bus import event_bus
+    events = await event_bus.fetch_events_for_workflow(workflow_id, event_type=event_type)
+    return {"workflow_id": workflow_id, "count": len(events), "events": events}
+
+
 @router.post("/{workflow_id}/kill-switch")
 async def trigger_kill_switch(workflow_id: str, req: KillSwitchRequest):
     res = await chief_of_staff.apply_kill_switch(workflow_id, req.tier, req.reason)

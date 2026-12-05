@@ -17,50 +17,66 @@ export const UNIVERSE_AGENTS: UniverseAgentNode[] = [
   {
     id: "supervisor",
     label: "Supervisor",
-    role: "Orchestrates workflow graph & routes verified tasks",
+    role: "Orchestrates 8-agent swarm graph & enforces workflow state transitions",
     avatar: "/robot.png",
     color: "#A855F7",
-    position: [0, 0.4, 0],
+    position: [0, 0.5, 0],
   },
   {
     id: "planner",
     label: "Planner",
-    role: "Builds multi-step DAG & tags read/write/destructive risk",
+    role: "Builds multi-step DAG & tags read/write/destructive risk levels",
     avatar: "/agents/agent-supervisor.jpg",
     color: "#6366F1",
-    position: [-5.0, 2.2, -2.5],
+    position: [-5.4, 2.3, -2.4],
   },
   {
-    id: "researcher",
-    label: "Researcher",
-    role: "Queries Tavily web search & Supabase pgvector RAG",
+    id: "research",
+    label: "Research",
+    role: "Queries pgvector RAG, AST context & external documentation sources",
     avatar: "/agents/agent-researcher.jpg",
     color: "#38BDF8",
-    position: [-4.6, -1.6, 3.6],
+    position: [-5.0, -1.5, 3.8],
   },
   {
-    id: "worker",
-    label: "Worker",
-    role: "Executes tools & stages Copy-on-Write Shadow diffs",
+    id: "coding",
+    label: "Coding",
+    role: "Synthesizes code edits & patches inside CoW Shadow Workspace",
     avatar: "/agents/agent-worker.jpg",
     color: "#34D399",
-    position: [4.8, 2.0, -2.2],
+    position: [5.2, 2.2, -2.0],
   },
   {
-    id: "validator",
-    label: "Validator",
-    role: "Audits outputs, arithmetic & policy compliance",
+    id: "testing",
+    label: "Testing",
+    role: "Runs pytest / Vitest sandboxes & loops bug reports back to Coding",
     avatar: "/agents/agent-validator.jpg",
-    color: "#F472B6",
-    position: [4.4, -1.7, 3.8],
+    color: "#2DD4BF",
+    position: [5.0, -1.6, 3.8],
   },
   {
     id: "security",
-    label: "Risk & Shield",
-    role: "AST parser, prompt-injection shield & Risk Gate",
+    label: "Security",
+    role: "AST parser, prompt-injection shield, canary guard & 5-factor PRE",
     avatar: "/agents/agent-security.jpg",
     color: "#FBBF24",
-    position: [0, 3.8, -4.8],
+    position: [0, 4.1, -5.0],
+  },
+  {
+    id: "execution",
+    label: "Execution",
+    role: "Runs host-hardened terminal, filesystem & egress-checked browser tools",
+    avatar: "/agents/agent-risk.jpg",
+    color: "#FB923C",
+    position: [-2.4, -3.4, -3.8],
+  },
+  {
+    id: "verification",
+    label: "Verification",
+    role: "Audits final outputs, SHA-256 chain integrity & policy compliance",
+    avatar: "/login-robot.png",
+    color: "#F472B6",
+    position: [2.4, -3.2, -3.8],
   },
 ];
 
@@ -90,6 +106,8 @@ export interface BlastRadiusData {
 interface AgentUniverse3DProps {
   activeAgentIdx: number;
   activeHandoff: { from: number; to: number; message: string } | null;
+  latestEventType?: string;
+  reducedMotion?: boolean;
   blastRadius: BlastRadiusData | null;
   showBlastRadius: boolean;
   selectedAgentIdx: number;
@@ -210,6 +228,8 @@ function buildFibonacciDotSphere(count: number, radius: number, colorHex: string
 export const AgentUniverse3D: React.FC<AgentUniverse3DProps> = ({
   activeAgentIdx,
   activeHandoff,
+  latestEventType = "agent.initialized",
+  reducedMotion = false,
   blastRadius,
   showBlastRadius,
   selectedAgentIdx,
@@ -220,10 +240,19 @@ export const AgentUniverse3D: React.FC<AgentUniverse3DProps> = ({
   const stateRef = useRef({
     activeAgentIdx,
     activeHandoff,
+    latestEventType,
+    reducedMotion,
     selectedAgentIdx,
     showBlastRadius,
   });
-  stateRef.current = { activeAgentIdx, activeHandoff, selectedAgentIdx, showBlastRadius };
+  stateRef.current = {
+    activeAgentIdx,
+    activeHandoff,
+    latestEventType,
+    reducedMotion,
+    selectedAgentIdx,
+    showBlastRadius,
+  };
 
   const blastGroupRef = useRef<THREE.Group | null>(null);
   const dotTextureRef = useRef<THREE.CanvasTexture | null>(null);
@@ -323,18 +352,22 @@ export const AgentUniverse3D: React.FC<AgentUniverse3DProps> = ({
       agentGroups.push(group);
     });
 
-    // Curved 3D neural links between Supervisor & specialists + inter-agent pairs
+    // Curved 3D neural links connecting 8-agent swarm topology
     const linkPairs: Array<[number, number]> = [
       [0, 1],
       [0, 2],
       [0, 3],
       [0, 4],
       [0, 5],
+      [0, 6],
+      [0, 7],
       [1, 2],
       [2, 3],
       [3, 4],
-      [4, 5],
+      [4, 7],
       [3, 5],
+      [5, 6],
+      [6, 7],
     ];
     linkPairs.forEach(([a, b]) => {
       const p1 = new THREE.Vector3(...UNIVERSE_AGENTS[a].position);
@@ -351,6 +384,17 @@ export const AgentUniverse3D: React.FC<AgentUniverse3DProps> = ({
       });
       scene.add(new THREE.Line(lineGeo, lineMat));
     });
+
+    // Static high-contrast active handoff beam for Reduced-Motion accessibility mode
+    const staticBeamGeo = new THREE.BufferGeometry();
+    const staticBeamMat = new THREE.LineBasicMaterial({
+      color: "#38BDF8",
+      transparent: true,
+      opacity: 0.95,
+    });
+    const staticBeamLine = new THREE.Line(staticBeamGeo, staticBeamMat);
+    staticBeamLine.visible = false;
+    scene.add(staticBeamLine);
 
     // Active Handoff Flowing Dot Stream (OpenAI-style glowing particle packet stream)
     const streamDotCount = 16;
@@ -447,81 +491,123 @@ export const AgentUniverse3D: React.FC<AgentUniverse3DProps> = ({
     const animate = () => {
       animId = requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
-      const { activeAgentIdx: activeIdx, activeHandoff: handoff, selectedAgentIdx: selIdx } =
-        stateRef.current;
+      const {
+        activeAgentIdx: activeIdx,
+        activeHandoff: handoff,
+        latestEventType: evType,
+        reducedMotion: isReduced,
+        selectedAgentIdx: selIdx,
+      } = stateRef.current;
 
-      // 1. Breathe central Fibonacci Dot-Sphere like OpenAI orb
-      centralDotOrb.rotation.y = t * 0.22;
-      centralDotOrb.rotation.x = Math.sin(t * 0.3) * 0.12;
-      const orbPos = centralDotOrb.geometry.attributes.position as THREE.BufferAttribute;
-      const orbBase = centralDotOrb.geometry.userData.basePositions as Float32Array;
-      for (let i = 0; i < orbPos.count; i++) {
-        const bx = orbBase[i * 3];
-        const by = orbBase[i * 3 + 1];
-        const bz = orbBase[i * 3 + 2];
-        const wave = 1 + 0.08 * Math.sin(t * 2.2 + i * 0.15);
-        orbPos.setXYZ(i, bx * wave, by * wave, bz * wave);
+      // 1:1 Section 10.3 event-to-color mapping for active agent halo
+      const eventAccentColor =
+        evType === "agent.failed"
+          ? "#F43F5E"
+          : evType === "approval.requested" || evType === "risk.scored"
+          ? "#FBBF24"
+          : evType === "task.completed" || evType === "workflow.completed"
+          ? "#10B981"
+          : null;
+
+      // 1. Breathe central Fibonacci Dot-Sphere like OpenAI orb (paused in reduced motion)
+      if (!isReduced) {
+        centralDotOrb.rotation.y = t * 0.22;
+        centralDotOrb.rotation.x = Math.sin(t * 0.3) * 0.12;
+        const orbPos = centralDotOrb.geometry.attributes.position as THREE.BufferAttribute;
+        const orbBase = centralDotOrb.geometry.userData.basePositions as Float32Array;
+        for (let i = 0; i < orbPos.count; i++) {
+          const bx = orbBase[i * 3];
+          const by = orbBase[i * 3 + 1];
+          const bz = orbBase[i * 3 + 2];
+          const wave = 1 + 0.08 * Math.sin(t * 2.2 + i * 0.15);
+          orbPos.setXYZ(i, bx * wave, by * wave, bz * wave);
+        }
+        orbPos.needsUpdate = true;
       }
-      orbPos.needsUpdate = true;
 
       // 2. Float agent groups & spin dot halos faster when active
       agentGroups.forEach((grp, idx) => {
         const baseY = UNIVERSE_AGENTS[idx].position[1];
-        grp.position.y = baseY + Math.sin(t * 1.4 + idx * 1.1) * 0.14;
+        grp.position.y = isReduced ? baseY : baseY + Math.sin(t * 1.4 + idx * 1.1) * 0.14;
 
         const isActive = activeIdx === idx;
         const isSelected = selIdx === idx;
         const halo = agentDotHalos[idx];
-        halo.rotation.y = t * (isActive ? 1.6 : 0.45);
-        halo.rotation.z = t * (isActive ? 0.9 : 0.2);
+        if (!isReduced) {
+          halo.rotation.y = t * (isActive ? 1.6 : 0.45);
+          halo.rotation.z = t * (isActive ? 0.9 : 0.2);
+        }
 
         const targetScale = isActive ? 1.24 : isSelected ? 1.12 : 1.0;
-        grp.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.1);
+        if (isReduced) {
+          grp.scale.set(targetScale, targetScale, targetScale);
+        } else {
+          grp.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.1);
+        }
 
         const mat = halo.material as THREE.PointsMaterial;
+        mat.color.set(isActive && eventAccentColor ? eventAccentColor : UNIVERSE_AGENTS[idx].color);
         mat.opacity = isActive ? 1.0 : isSelected ? 0.85 : 0.52;
         mat.size = isActive ? 0.22 : 0.15;
       });
 
-      // 3. Animate traveling dot stream along active handoff curve
+      // 3. Animate traveling dot stream OR static high-contrast beam in Reduced-Motion mode
       if (handoff && handoff.from !== handoff.to) {
         const fromAgent = UNIVERSE_AGENTS[handoff.from];
         const toAgent = UNIVERSE_AGENTS[handoff.to];
         if (fromAgent && toAgent) {
-          streamPoints.visible = true;
-          streamMat.color.set(toAgent.color);
           const p1 = new THREE.Vector3(...fromAgent.position);
           const p2 = new THREE.Vector3(...toAgent.position);
           const mid = p1.clone().add(p2).multiplyScalar(0.5);
           mid.y += 1.1;
           const curve = new THREE.QuadraticBezierCurve3(p1, mid, p2);
-          const attr = streamGeo.attributes.position as THREE.BufferAttribute;
-          for (let i = 0; i < streamDotCount; i++) {
-            const u = ((t * 0.75 + i / streamDotCount) % 1 + 1) % 1;
-            const pt = curve.getPoint(u);
-            attr.setXYZ(i, pt.x, pt.y, pt.z);
+
+          if (isReduced) {
+            streamPoints.visible = false;
+            staticBeamLine.visible = true;
+            staticBeamMat.color.set(eventAccentColor || toAgent.color);
+            staticBeamLine.geometry.setFromPoints(curve.getPoints(28));
+          } else {
+            staticBeamLine.visible = false;
+            streamPoints.visible = true;
+            streamMat.color.set(eventAccentColor || toAgent.color);
+            const attr = streamGeo.attributes.position as THREE.BufferAttribute;
+            for (let i = 0; i < streamDotCount; i++) {
+              const u = ((t * 0.75 + i / streamDotCount) % 1 + 1) % 1;
+              const pt = curve.getPoint(u);
+              attr.setXYZ(i, pt.x, pt.y, pt.z);
+            }
+            attr.needsUpdate = true;
           }
-          attr.needsUpdate = true;
         }
       } else {
         streamPoints.visible = false;
+        staticBeamLine.visible = false;
       }
 
       // 4. Pulse blast radius shell if visible
-      if (blastGroup.visible) {
+      if (blastGroup.visible && !isReduced) {
         blastGroup.rotation.y = t * 0.15;
       }
 
       // 5. Smooth camera fly-to when user double-clicks a node
       if (cameraTargetRef.current) {
-        camera.position.lerp(cameraTargetRef.current.pos, 0.08);
-        controls.target.lerp(cameraTargetRef.current.lookAt, 0.08);
-        if (camera.position.distanceTo(cameraTargetRef.current.pos) < 0.08) {
+        if (isReduced) {
+          camera.position.copy(cameraTargetRef.current.pos);
+          controls.target.copy(cameraTargetRef.current.lookAt);
           cameraTargetRef.current = null;
+        } else {
+          camera.position.lerp(cameraTargetRef.current.pos, 0.08);
+          controls.target.lerp(cameraTargetRef.current.lookAt, 0.08);
+          if (camera.position.distanceTo(cameraTargetRef.current.pos) < 0.08) {
+            cameraTargetRef.current = null;
+          }
         }
       }
 
-      starField.rotation.y = t * 0.02;
+      if (!isReduced) {
+        starField.rotation.y = t * 0.02;
+      }
       controls.update();
       renderer.render(scene, camera);
     };

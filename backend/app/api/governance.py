@@ -3,9 +3,10 @@
 Governance, Policy-as-Code & Outbound Egress Control API Router
 """
 
-from typing import List, Optional
+from typing import List, Optional, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from app.risk_engine.yaml_policy import yaml_policy_engine
 from app.risk_engine.egress_policy import egress_gateway
 from app.risk_engine.blast_radius import BlastRadiusCalculator
@@ -169,3 +170,79 @@ async def update_cost_governor_defaults(req: CostBudgetRequest):
     )
     audit_ledger.append("governance", "cost_governor.updated", "human_operator", cfg)
     return cfg
+
+
+class EvalSuiteRequest(BaseModel):
+    suite_name: Literal["security_redteam", "risk_f1_benchmark", "injection_40_suite"] = Field(
+        default="risk_f1_benchmark"
+    )
+
+
+@router.post("/evals/run-suite")
+async def run_eval_suite(req: EvalSuiteRequest):
+    """Run Section 14 evaluation suites and persist historical telemetry to EvalBenchmarkRun."""
+    from app.database.session import AsyncSessionLocal
+    from app.database.models import EvalBenchmarkRun
+
+    try:
+        result = evals_engine.run_suite(req.suite_name)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    compact_metrics = {
+        k: v for k, v in result.items() if k != "results"
+    }
+    try:
+        async with AsyncSessionLocal() as session:
+            run_row = EvalBenchmarkRun(
+                suite_name=req.suite_name,
+                total_cases=int(result.get("total_cases", 0)),
+                passed_cases=int(result.get("passed_cases", 0)),
+                pass_rate_pct=float(result.get("pass_rate_pct", 0.0)),
+                macro_f1=result.get("macro_f1"),
+                baseline_macro_f1=result.get("baseline_macro_f1"),
+                avg_latency_ms=float(result.get("avg_latency_ms", 0.0)),
+                p95_latency_ms=float(result.get("p95_latency_ms", 0.0)),
+                metrics_json=compact_metrics,
+            )
+            session.add(run_row)
+            await session.commit()
+    except Exception:
+        pass
+
+    audit_ledger.append("governance", "evals.suite_run", "evals_engine", compact_metrics)
+    return result
+
+
+@router.get("/evals/history")
+async def list_eval_history(limit: int = 20):
+    """Return recent persisted benchmark runs from eval_benchmark_runs."""
+    from app.database.session import AsyncSessionLocal
+    from app.database.models import EvalBenchmarkRun
+
+    runs = []
+    try:
+        async with AsyncSessionLocal() as session:
+            stmt = (
+                select(EvalBenchmarkRun)
+                .order_by(EvalBenchmarkRun.created_at.desc())
+                .limit(limit)
+            )
+            res = await session.execute(stmt)
+            for row in res.scalars().all():
+                runs.append({
+                    "id": row.id,
+                    "suite_name": row.suite_name,
+                    "total_cases": row.total_cases,
+                    "passed_cases": row.passed_cases,
+                    "pass_rate_pct": row.pass_rate_pct,
+                    "macro_f1": row.macro_f1,
+                    "baseline_macro_f1": row.baseline_macro_f1,
+                    "avg_latency_ms": row.avg_latency_ms,
+                    "p95_latency_ms": row.p95_latency_ms,
+                    "metrics": row.metrics_json,
+                    "created_at": row.created_at.isoformat() if row.created_at else "",
+                })
+    except Exception:
+        pass
+    return {"runs": runs}

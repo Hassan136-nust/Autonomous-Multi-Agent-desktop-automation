@@ -261,3 +261,34 @@ class OutboxEvent(Base):
     status = Column(String(32), default="pending", index=True)  # pending, published, failed
     created_at = Column(DateTime, default=utc_now_naive)
     published_at = Column(DateTime, nullable=True)
+
+
+class WorkflowEventLogRecord(Base):
+    """Immutable chronological Section 10.3 event log for 3D Universe Replay Theater."""
+    __tablename__ = "workflow_event_log"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    schema_version = Column(String(16), default="1.0", nullable=False)
+    workflow_id = Column(String(36), nullable=False, index=True)
+    event_type = Column(String(100), nullable=False, index=True)
+    agent_id = Column(String(64), default="system", nullable=False)
+    sequence_no = Column(Integer, nullable=False, default=1)
+    payload = Column(JSON, default=dict, nullable=False)
+    timestamp = Column(DateTime, default=utc_now_naive, index=True)
+
+
+class EvalBenchmarkRun(Base):
+    """Persisted Section 14 benchmark evaluation runs (Risk F1, Injection, Security Red-Team)."""
+    __tablename__ = "eval_benchmark_runs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    suite_name = Column(String(64), nullable=False, index=True)
+    total_cases = Column(Integer, default=0, nullable=False)
+    passed_cases = Column(Integer, default=0, nullable=False)
+    pass_rate_pct = Column(Float, default=0.0, nullable=False)
+    macro_f1 = Column(Float, nullable=True)
+    baseline_macro_f1 = Column(Float, nullable=True)
+    avg_latency_ms = Column(Float, default=0.0, nullable=False)
+    p95_latency_ms = Column(Float, default=0.0, nullable=False)
+    metrics_json = Column(JSON, default=dict, nullable=False)
+    created_at = Column(DateTime, default=utc_now_naive, index=True)
