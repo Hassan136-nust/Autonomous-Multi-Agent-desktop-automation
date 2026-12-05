@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HUNTR · Desktop Companion &amp; Console</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Glass Hover Sidebar matching Web Console -->
+  <aside class="sidebar-dock glass-card" aria-label="HUNTR Navigation">
+    <div style="width: 100%;">
+      <div class="brand-row">
+        <div class="brand-logo">
+          <img src="assets/logo.png" alt="HUNTR" />
+        </div>
+        <span class="brand-label" style="font-weight: 800; font-size: 14px;">HUNTR Desktop</span>
+      </div>
+
+      <nav class="nav-stack">
+        <button class="nav-btn active" data-route="hud">
+          <span class="dot" style="background: #583996;"></span>
+          <span class="nav-text">Companion HUD</span>
+        </button>
+        <button class="nav-btn" data-route="/dashboard">
+          <span class="dot" style="background: #1C1921;"></span>
+          <span class="nav-text">Executive Dashboard</span>
+        </button>
+        <button class="nav-btn" data-route="/workflows">
+          <span class="dot" style="background: #34D399;"></span>
+          <span class="nav-text">Agent Workflows</span>
+        </button>
+        <button class="nav-btn" data-route="/universe">
+          <span class="dot" style="background: #38BDF8;"></span>
+          <span class="nav-text">3D Agent Universe</span>
+        </button>
+        <button class="nav-btn" data-route="/approvals">
+          <span class="dot" style="background: #F472B6;"></span>
+          <span class="nav-text">Live Camera &amp; Gate</span>
+        </button>
+        <button class="nav-btn" data-route="/audit">
+          <span class="dot" style="background: #FBBF24;"></span>
+          <span class="nav-text">Audit &amp; Section 14 Evals</span>
+        </button>
+        <button class="nav-btn" data-route="/settings">
+          <span class="dot" style="background: #6366F1;"></span>
+          <span class="nav-text">Governance &amp; Pairing</span>
+        </button>
+      </nav>
+    </div>
+
+    <button id="btnKillSidebar" class="nav-btn" style="color: #9F1239;">
+      <span class="dot" style="background: #E11D48;"></span>
+      <span class="nav-text">Kill Switch (Ctrl+Shift+K)</span>
+    </button>
+  </aside>
+
+  <main class="container">
+    <!-- Top Header -->
+    <header class="header-bar">
+      <div>
+        <span class="tag-pill">EDGE WEBVIEW2 / TAURI 2 SHELL · OUTBOUND ED25519 COMPANION</span>
+        <h1 class="header-title">HUNTR Autonomous Desktop Console</h1>
+      </div>
+      <div class="header-actions">
+        <span id="backendStatusPill" class="status-badge status-warn">CHECKING BACKEND...</span>
+        <button id="btnOpenCamera" class="btn btn-plum">Open Live Camera Gate</button>
+        <button id="btnOpenDashboard" class="btn btn-dark">Enter Web Console</button>
+        <button id="btnKillHeader" class="btn btn-danger">Emergency Stop</button>
+      </div>
+    </header>
+
+    <!-- Welcome / Theme-Matched Hero Banner -->
+    <section class="glass-card card hero-card">
+      <div style="display: flex; align-items: center; gap: 18px;">
+        <img src="assets/robot.png" alt="HUNTR Supervisor" class="hero-avatar" />
+        <div>
+          <span class="section-label">PDF SECTION 9 &amp; 21.9 · ZERO INBOUND PORTS</span>
+          <h2 class="card-title">Lightweight Rust Companion + Live WebView2 Workspace</h2>
+          <p class="muted" style="margin-top: 4px; max-width: 680px;">
+            Runs natively on Windows with a System Tray icon, global <strong>Ctrl+Shift+K</strong> Tier-3 Kill Switch,
+            Ed25519 outbound device pairing, and Policy-Gated local inspection matching your lavender-glass web workspace.
+          </p>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px; min-width: 190px; align-items: flex-end;">
+        <span id="pairStatePill" class="status-badge status-warn">UNPAIRED DEVICE</span>
+        <span id="fingerprintText" style="font-family: monospace; font-size: 11px; color: var(--text-secondary);">ed25519:pending</span>
+      </div>
+    </section>
+
+    <!-- Quick Console Navigation Tiles -->
+    <section class="grid-4">
+      <button class="route-tile" data-route="/universe">
+        <div class="section-label">THREE.JS 8-AGENT</div>
+        <div style="font-size: 14px; font-weight: 700; margin-top: 4px;">3D Agent Universe</div>
+        <div class="muted" style="margin-top: 4px;">Inspect 8 glowing agent orbs, Blast Radius &amp; 1x/2x Replay.</div>
+      </button>
+      <button class="route-tile" data-route="/approvals">
+        <div class="section-label">MEDIAPIPE 21-LANDMARK</div>
+        <div style="font-size: 14px; font-weight: 700; margin-top: 4px;">Live Camera &amp; Risk Gate</div>
+        <div class="muted" style="margin-top: 4px;">Approve with Thumbs Up or Halt with Open Palm over webcam.</div>
+      </button>
+      <button class="route-tile" data-route="/workflows">
+        <div class="section-label">SHADOW WORKSPACE</div>
+        <div style="font-size: 14px; font-weight: 700; margin-top: 4px;">Workflow Studio</div>
+        <div class="muted" style="margin-top: 4px;">Run ReAct + Testing-Coding loops behind Risk Engine.</div>
+      </button>
+      <button class="route-tile" data-route="/audit">
+        <div class="section-label">SECTION 14 BENCHMARKS</div>
+        <div style="font-size: 14px; font-weight: 700; margin-top: 4px;">Audit &amp; 600-Action Evals</div>
+        <div class="muted" style="margin-top: 4px;">Inspect SHA-256 chain &amp; run Risk F1 / Injection benchmarks.</div>
+      </button>
+    </section>
+
+    <!-- Device Pairing & Policy-Gated Local OS Runner -->
+    <section class="grid-2">
+      <div class="glass-card card" style="display: flex; flex-direction: column; gap: 14px;">
+        <div>
+          <span class="section-label">STEP 1 · ED25519 OUTBOUND DEVICE PAIRING</span>
+          <h3 class="card-title">Pair Desktop Companion with Backend</h3>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <input id="inputBackendUrl" class="input-pill" value="http://127.0.0.1:8000" style="flex: 1;" />
+          <button id="btnAutoPair" class="btn btn-dark">1-Click Auto-Pair</button>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <input id="inputPairCode" class="input-pill" placeholder="Or enter 6-digit code from /settings..." style="flex: 1;" />
+          <button id="btnManualPair" class="btn btn-glass">Pair Code</button>
+        </div>
+        <div id="pairDetailsBox" class="mono-box">Waiting to generate/confirm Ed25519 pairing with FastAPI backend...</div>
+      </div>
+
+      <div class="glass-card card" style="display: flex; flex-direction: column; gap: 14px;">
+        <div>
+          <span class="section-label">STEP 2 · POLICY-GATED LOCAL WORKSPACE BRIDGE</span>
+          <h3 class="card-title">Rust Zero-Trust Local Execution</h3>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button id="btnLocalList" class="btn btn-glass">List Workspace</button>
+          <button id="btnLocalGit" class="btn btn-glass">Git Status</button>
+          <button id="btnLocalOpen" class="btn btn-glass">Open Folder</button>
+          <button id="btnTestBlockEnv" class="btn btn-plum">Test Block .env</button>
+        </div>
+        <div id="localTaskBox" class="mono-box">Ready. Every local task is verified by both Rust boundary checks and Backend Policy Gateway (/governance/what-if).</div>
+      </div>
+    </section>
+  </main>
+
+  <script src="main.js"></script>
+</body>
+</html>

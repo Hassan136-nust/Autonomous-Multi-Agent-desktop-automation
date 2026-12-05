@@ -1,0 +1,320 @@
+# -*- coding: utf-8 -*-
+"""
+HUNTR Lightweight Native Desktop App & Outbound Ed25519 Companion
+Uses Windows Edge WebView2 (pywebview) + pystray System Tray + Cryptography Ed25519.
+Theme matched to Next.js Web Console (#F5F2FA, #EBE4F7, #1C1921, #583996).
+"""
+
+import hashlib
+import http.server
+import json
+import os
+import platform
+import socketserver
+import subprocess
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+DESKTOP_DIR = Path(__file__).resolve().parent
+SRC_DIR = DESKTOP_DIR / "src"
+REPO_ROOT = DESKTOP_DIR.parent
+ICON_PATH = DESKTOP_DIR / "src-tauri" / "app-icon.png"
+
+FORBIDDEN_PATH_TOKENS = (
+    ".env",
+    ".pem",
+    ".key",
+    ".ssh",
+    "id_rsa",
+    "id_ed25519",
+    "secrets.json",
+    "..",
+)
+
+
+def generate_ed25519_material() -> tuple[str, str]:
+    """Generates a local Ed25519 public key and SHA-256 fingerprint matching companion_ipc.py."""
+    priv = Ed25519PrivateKey.generate()
+    pub_bytes = priv.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    pub_key_str = f"ssh-ed25519 {pub_bytes.hex()}"
+    fp_hex = hashlib.sha256(pub_key_str.encode("utf-8")).hexdigest()[:16]
+    return pub_key_str, f"ed25519:{fp_hex}"
+
+
+def is_forbidden_path(target: str) -> bool:
+    norm = (target or "").lower().replace("\\", "/")
+    return any(tok in norm for tok in FORBIDDEN_PATH_TOKENS)
+
+
+def resolve_safe_target(workspace_root: Path, target: str) -> Path:
+    if is_forbidden_path(target):
+        raise PermissionError(
+            "Access denied: secret files and path traversal are blocked by Companion Security Core."
+        )
+    root = workspace_root.resolve()
+    clean_rel = (target or ".").strip().lstrip("/\\")
+    candidate = root if clean_rel in ("", ".") else (root / clean_rel)
+    resolved = candidate.resolve()
+    if resolved != root and root not in resolved.parents:
+        raise PermissionError("Boundary violation: target escapes authorized workspace root.")
+    return resolved
+
+
+def _http_json(method: str, url: str, body: Optional[Dict[str, Any]] = None, timeout: float = 6.0) -> Any:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(
+        url,
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json"} if data else {},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+class CompanionBridge:
+    """Exposed to Edge WebView2 as window.pywebview.api (and mirrors Tauri 2 IPC commands)."""
+
+    def __init__(
+        self,
+        backend_url: str = "http://127.0.0.1:8000",
+        web_url: str = "http://127.0.0.1:3000",
+        workspace_root: Path = REPO_ROOT,
+    ) -> None:
+        pub_key, fp = generate_ed25519_material()
+        self.backend_url = backend_url.rstrip("/")
+        self.web_url = web_url.rstrip("/")
+        self.workspace_root = workspace_root.resolve()
+        self.public_key = pub_key
+        self.fingerprint = fp
+        self.device_id: Optional[str] = None
+        self.device_name: str = "HUNTR-Desktop-WebView2"
+        self.paired: bool = False
+        self._window = None
+        self._hud_url: str = ""
+
+    def attach_window(self, window: Any, hud_url: str) -> None:
+        self._window = window
+        self._hud_url = hud_url
+
+    def get_companion_status(self, _args: Any = None) -> Dict[str, Any]:
+        return {
+            "os": platform.system().lower(),
+            "paired": self.paired,
+            "device_id": self.device_id,
+            "device_name": self.device_name,
+            "public_key": self.public_key,
+            "fingerprint": self.fingerprint,
+            "backend_url": self.backend_url,
+            "web_url": self.web_url,
+            "workspace_root": str(self.workspace_root),
+        }
+
+    def pair_companion_device(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        backend_url = str(args.get("backendUrl") or self.backend_url).rstrip("/")
+        pairing_code = str(args.get("pairingCode") or "").strip()
+        self.backend_url = backend_url
+        res = _http_json(
+            "POST",
+            f"{backend_url}/api/v1/auth/pair/confirm",
+            {"pairing_code": pairing_code, "public_key": self.public_key},
+        )
+        dev = res["device"]
+        self.device_id = dev["device_id"]
+        self.fingerprint = dev["fingerprint"]
+        self.paired = True
+        return self.get_companion_status()
+
+    def request_and_auto_pair(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        backend_url = str(args.get("backendUrl") or self.backend_url).rstrip("/")
+        device_name = str(args.get("deviceName") or self.device_name).strip() or self.device_name
+        self.device_name = device_name
+        req_res = _http_json(
+            "POST",
+            f"{backend_url}/api/v1/auth/pair/request",
+            {"user_id": "desktop-operator", "device_name": device_name},
+        )
+        return self.pair_companion_device(
+            {"backendUrl": backend_url, "pairingCode": req_res["pairing_code"]}
+        )
+
+    def run_local_companion_task(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        backend_url = str(args.get("backendUrl") or self.backend_url).rstrip("/")
+        operation = str(args.get("operation") or "").strip()
+        target = str(args.get("target") or ".").strip()
+
+        if is_forbidden_path(target):
+            raise PermissionError(
+                "Blocked by Companion Security Core: secret files & path traversal denied."
+            )
+
+        verdict = _http_json(
+            "POST",
+            f"{backend_url}/api/v1/governance/what-if",
+            {"operation": "read", "target_resource": target, "mode": "devops"},
+        )
+        risk_score = float(verdict.get("risk_score", 100.0))
+        risk_level = str(verdict.get("risk_level", "HIGH"))
+        if verdict.get("requires_approval"):
+            raise PermissionError(
+                f"Risk Gate triggered ({risk_level}, score {risk_score:.1f}). Approve inside Web/Camera Gate first."
+            )
+
+        if operation == "list_dir":
+            safe_dir = resolve_safe_target(self.workspace_root, target)
+            rows = []
+            for p in sorted(safe_dir.iterdir(), key=lambda x: x.name.lower()):
+                rows.append(f"[{'dir' if p.is_dir() else 'file'}] {p.name}")
+            output = "\n".join(rows)
+        elif operation == "git_status":
+            proc = subprocess.run(
+                ["git", "status", "--short"],
+                cwd=str(self.workspace_root),
+                capture_output=True,
+                text=True,
+                timeout=8,
+            )
+            output = proc.stdout or "(clean working tree)"
+        elif operation == "system_info":
+            output = f"OS: {platform.system()} ({platform.machine()})\nWorkspace: {self.workspace_root}"
+        elif operation == "open_workspace":
+            safe_dir = resolve_safe_target(self.workspace_root, ".")
+            if platform.system().lower() == "windows":
+                os.startfile(str(safe_dir))  # type: ignore[attr-defined]
+            output = f"Opened workspace folder: {safe_dir}"
+        else:
+            raise ValueError(f"Operation '{operation}' is not in Companion allow-list.")
+
+        return {
+            "ok": True,
+            "operation": operation,
+            "target": target,
+            "risk_level": risk_level,
+            "risk_score": risk_score,
+            "output": output,
+        }
+
+    def trigger_kill_switch(self, args: Optional[Dict[str, Any]] = None) -> str:
+        backend_url = str((args or {}).get("backendUrl") or self.backend_url).rstrip("/")
+        data = _http_json("GET", f"{backend_url}/api/v1/workflows")
+        stopped = 0
+        for wf in data.get("workflows", []):
+            if wf.get("status") not in ("completed", "stopped"):
+                wf_id = wf.get("id")
+                if wf_id:
+                    try:
+                        _http_json(
+                            "POST",
+                            f"{backend_url}/api/v1/workflows/{wf_id}/kill-switch",
+                            {"tier": 3, "reason": "Desktop Kill Switch"},
+                        )
+                        stopped += 1
+                    except Exception:
+                        pass
+        return f"Tier-3 Kill Switch executed across {stopped} active workflow(s)."
+
+    def navigate_web_route(self, args: Dict[str, Any]) -> bool:
+        route = str(args.get("route") or "hud")
+        if self._window is None:
+            return False
+        if route == "hud":
+            self._window.load_url(self._hud_url)
+        else:
+            suffix = route if route.startswith("/") else f"/{route}"
+            self._window.load_url(f"{self.web_url}{suffix}")
+        self._window.show()
+        return True
+
+
+def _start_static_hud_server() -> tuple[socketserver.TCPServer, str]:
+    class QuietHandler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(SRC_DIR), **kwargs)
+
+        def log_message(self, format, *args):
+            pass
+
+    server = socketserver.TCPServer(("127.0.0.1", 0), QuietHandler)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{port}/index.html"
+
+
+def _start_system_tray(bridge: CompanionBridge, window: Any) -> None:
+    try:
+        import pystray
+        from PIL import Image
+    except Exception:
+        return
+
+    icon_img = (
+        Image.open(ICON_PATH)
+        if ICON_PATH.exists()
+        else Image.new("RGBA", (64, 64), (88, 57, 150, 255))
+    )
+
+    def nav(route: str):
+        return lambda _icon, _item: bridge.navigate_web_route({"route": route})
+
+    def kill(_icon, _item):
+        try:
+            bridge.trigger_kill_switch({"backendUrl": bridge.backend_url})
+        except Exception:
+            pass
+        window.show()
+
+    def quit_app(icon, _item):
+        icon.stop()
+        window.destroy()
+
+    menu = pystray.Menu(
+        pystray.MenuItem("Companion Launchpad", nav("hud")),
+        pystray.MenuItem("Executive Dashboard", nav("/dashboard")),
+        pystray.MenuItem("3D Agent Universe", nav("/universe")),
+        pystray.MenuItem("Workflow Studio", nav("/workflows")),
+        pystray.MenuItem("Live Camera & Risk Gate", nav("/approvals")),
+        pystray.MenuItem("Audit & Section 14 Evals", nav("/audit")),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Emergency Kill Switch", kill),
+        pystray.MenuItem("Quit HUNTR Console", quit_app),
+    )
+    tray = pystray.Icon("HUNTR", icon_img, "HUNTR Desktop Console", menu)
+    threading.Thread(target=tray.run, daemon=True).start()
+
+
+def launch_desktop_app() -> None:
+    import webview
+
+    server, hud_url = _start_static_hud_server()
+    bridge = CompanionBridge()
+    window = webview.create_window(
+        title="HUNTR · Autonomous Multi-Agent Desktop Console",
+        url=hud_url,
+        js_api=bridge,
+        width=1340,
+        height=860,
+        min_size=(980, 640),
+        background_color="#F5F2FA",
+    )
+    bridge.attach_window(window, hud_url)
+
+    def on_started():
+        _start_system_tray(bridge, window)
+
+    try:
+        webview.start(on_started, gui="edgechromium")
+    finally:
+        server.shutdown()
+
+
+if __name__ == "__main__":
+    launch_desktop_app()
