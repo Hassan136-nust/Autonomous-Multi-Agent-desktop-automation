@@ -228,15 +228,120 @@ function renderOpenedProject(proj, files = []) {
   }
 }
 
-async function previewWorkspaceFile(rel) {
+function escHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderFormattedCodePreview(title, content) {
   const diagHeader = document.getElementById("diagHeader");
   const diagBox = document.getElementById("diagBox");
-  if (diagHeader) diagHeader.textContent = `PREVIEW: ${rel}`;
+  const lines = String(content || "").split("\n").length;
+  if (diagHeader) diagHeader.textContent = `FILE PREVIEW: ${title} (${lines} LINES)`;
+  if (!diagBox) return;
+  diagBox.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <span class="tag-pill">${escHtml(title)}</span>
+      <span style="font-size:10.5px;color:#585066;">${lines} lines</span>
+    </div>
+    <pre style="margin:0;background:#161224;color:#E2E8F0;padding:12px;border-radius:12px;overflow-x:auto;font-size:11px;line-height:1.5;">${escHtml(content || "(empty file)")}</pre>
+  `;
+}
+
+function renderFormattedExplanation(res) {
+  const diagHeader = document.getElementById("diagHeader");
+  const diagBox = document.getElementById("diagBox");
+  const file = res.target_file || "Workspace File";
+  const lineCount = res.line_count ? `${res.line_count} lines` : "";
+  if (diagHeader) diagHeader.textContent = `EXPLANATION: ${file}`;
+  if (!diagBox) return;
+
+  const classesHtml = (res.classes || [])
+    .map((c) => {
+      const methods = (c.methods || []).map((m) => `<span class="tag-pill" style="background:#fff;">.${escHtml(m)}()</span>`).join(" ");
+      return `<div style="margin-top:4px;"><span class="tag-pill" style="background:#1C1921;color:#fff;">class ${escHtml(c.name)}</span> ${methods}</div>`;
+    })
+    .join("");
+
+  const funcsHtml = (res.functions || [])
+    .map((fn) => `<span class="tag-pill" style="background:#fff;">def ${escHtml(fn)}()</span>`)
+    .join(" ");
+
+  const previewText = res.source_preview || res.explanation || "";
+  diagBox.innerHTML = `
+    <div style="font-family:'Inter','Segoe UI',sans-serif;display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;">
+        <span class="tag-pill" style="background:#EBE4F7;color:#583996;">${escHtml(file)}</span>
+        ${lineCount ? `<span class="status-badge status-ok">${escHtml(lineCount)}</span>` : ""}
+      </div>
+      <div style="background:#F5F2FA;border:1px solid rgba(199,181,226,0.65);border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.55;color:#1C1921;">
+        ${escHtml(res.summary || res.explanation || "")}
+      </div>
+      ${classesHtml ? `<div><div class="section-label" style="margin-bottom:4px;">Classes &amp; Methods</div>${classesHtml}</div>` : ""}
+      ${funcsHtml ? `<div><div class="section-label" style="margin-bottom:4px;">Functions</div><div style="display:flex;flex-wrap:wrap;gap:4px;">${funcsHtml}</div></div>` : ""}
+      ${previewText ? `<pre style="margin:0;background:#161224;color:#E2E8F0;padding:12px;border-radius:12px;overflow-x:auto;font-family:ui-monospace,Menlo,monospace;font-size:11px;line-height:1.5;">${escHtml(previewText)}</pre>` : ""}
+    </div>
+  `;
+}
+
+function renderFormattedDiagnostics(res) {
+  const diagHeader = document.getElementById("diagHeader");
+  const diagBox = document.getElementById("diagBox");
+  if (diagHeader) {
+    diagHeader.textContent = `SCAN RESULT: ${res.error_count} ERRORS · ${res.warning_count} WARNINGS (${res.scanned_files} FILES)`;
+  }
+  if (!diagBox) return;
+
+  const diagCards = (res.diagnostics || [])
+    .map((d) => {
+      const isErr = d.severity === "error";
+      const badgeCls = isErr ? "status-err" : "status-warn";
+      return `
+        <div style="background:#fff;border:1px solid rgba(199,181,226,0.6);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="status-badge ${badgeCls}">${escHtml(d.severity.toUpperCase())} · ${escHtml(d.tool)}</span>
+            <span style="font-size:11px;font-weight:700;color:#583996;">${escHtml(d.file)}:${d.line}:${d.col}</span>
+          </div>
+          <div style="font-family:'Inter','Segoe UI',sans-serif;font-size:12px;color:#1C1921;">${escHtml(d.message)}</div>
+          ${d.snippet ? `<pre style="margin:0;background:#161224;color:#F8FAFC;padding:6px 8px;border-radius:8px;overflow-x:auto;font-size:10.5px;">${escHtml(d.snippet)}</pre>` : ""}
+        </div>
+      `;
+    })
+    .join("");
+
+  const compCards = (res.compiler_checks || [])
+    .map((c) => `
+      <div style="background:#F8FAFC;border:1px solid rgba(199,181,226,0.5);border-radius:10px;padding:8px;font-size:11px;">
+        <strong>${escHtml(c.tool)}</strong> · <span class="status-badge ${c.ok ? "status-ok" : "status-err"}">${c.ok ? "PASSED" : "FAILED"} (rc=${c.returncode})</span>
+        ${c.summary ? `<pre style="margin-top:6px;white-space:pre-wrap;font-size:10.5px;">${escHtml(c.summary)}</pre>` : ""}
+      </div>
+    `)
+    .join("");
+
+  diagBox.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+        <span class="tag-pill">${escHtml(res.project?.name || "Workspace")}</span>
+        <span class="status-badge ${res.error_count === 0 ? "status-ok" : "status-err"}">${res.error_count} Errors</span>
+        <span class="status-badge status-warn">${res.warning_count} Warnings</span>
+        <span class="tag-pill">${res.scanned_files} Files Scanned</span>
+      </div>
+      ${diagCards || `<div class="status-badge status-ok" style="width:fit-content;">Zero syntax, JSON, or credential errors detected.</div>`}
+      ${compCards}
+    </div>
+  `;
+}
+
+async function previewWorkspaceFile(rel) {
   try {
     const res = await callNative("read_project_file", { relativePath: rel });
-    if (diagBox) diagBox.textContent = res.content || "(empty file)";
+    renderFormattedCodePreview(rel, res.content || "");
   } catch (err) {
-    if (diagBox) diagBox.textContent = `[BLOCKED / ERROR] ${String(err)}`;
+    const diagBox = document.getElementById("diagBox");
+    if (diagBox) diagBox.innerHTML = `<span class="status-badge status-err">BLOCKED / ERROR</span><div style="margin-top:6px;">${escHtml(String(err))}</div>`;
   }
 }
 
@@ -289,27 +394,7 @@ async function handleScanErrors(runCompilers) {
       projectId: activeProjectId,
       runCompilers,
     });
-    if (diagHeader) {
-      diagHeader.textContent = `SCAN RESULT: ${res.error_count} ERRORS · ${res.warning_count} WARNINGS (${res.scanned_files} FILES)`;
-    }
-    const lines = [
-      `Project: ${res.project?.name} (${res.root_path})`,
-      `Scanned: ${res.scanned_files} file(s) | Errors: ${res.error_count} | Warnings: ${res.warning_count}`,
-      "",
-    ];
-    (res.diagnostics || []).forEach((d) => {
-      lines.push(`[${d.severity.toUpperCase()}][${d.tool}] ${d.file}:${d.line}:${d.col} -> ${d.message}`);
-      if (d.snippet) lines.push(`   ${d.snippet}`);
-    });
-    if ((res.diagnostics || []).length === 0) {
-      lines.push("Zero syntax, JSON, or credential errors detected.");
-    }
-    (res.compiler_checks || []).forEach((c) => {
-      lines.push("");
-      lines.push(`[COMPILER: ${c.tool}] ok=${c.ok} rc=${c.returncode}`);
-      if (c.summary) lines.push(c.summary);
-    });
-    if (diagBox) diagBox.textContent = lines.join("\n");
+    renderFormattedDiagnostics(res);
   } catch (err) {
     if (diagBox) diagBox.textContent = `Scan failed: ${String(err)}`;
   }
@@ -372,13 +457,11 @@ function renderFixState(res) {
   clarifyBox.style.display = "none";
   diffBox.style.display = "none";
   if (res.status === "explained") {
-    const diagHeader = document.getElementById("diagHeader");
-    if (diagHeader) diagHeader.textContent = `EXPLANATION: ${res.target_file || "WORKSPACE"}`;
-    if (diagBox) diagBox.textContent = res.explanation || "No details available.";
+    renderFormattedExplanation(res);
     return;
   }
   if (diagBox) {
-    diagBox.textContent = JSON.stringify(res, null, 2);
+    diagBox.innerHTML = `<div class="status-badge status-ok">${escHtml(String(res.status || "DONE").toUpperCase())}</div><div style="margin-top:6px;">${escHtml(res.message || res.summary || "Action completed.")}</div>`;
   }
 }
 

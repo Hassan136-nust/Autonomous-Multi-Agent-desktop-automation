@@ -845,24 +845,67 @@ class ChiefOfStaffOrchestrator:
             except PermissionError as exc:
                 return {"error": str(exc)}
             src_text = read_q.get("content", "")
-            summary_lines = [f"File: {chosen_file} ({len(src_text.splitlines())} lines)"]
+            line_count = len(src_text.splitlines())
+            classes_info: List[Dict[str, Any]] = []
+            funcs_info: List[str] = []
+            doc_str = ""
+            syntax_err_msg = None
+
             if chosen_file.endswith(".py") and src_text:
                 import ast as _ast
                 try:
                     mod = _ast.parse(src_text)
-                    classes = [n.name for n in mod.body if isinstance(n, _ast.ClassDef)]
-                    funcs = [n.name for n in mod.body if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef))]
-                    doc = _ast.get_docstring(mod) or ""
-                    if doc:
-                        summary_lines.append(f"Docstring: {doc.strip()[:280]}")
-                    if classes:
-                        summary_lines.append(f"Classes: {', '.join(classes)}")
-                    if funcs:
-                        summary_lines.append(f"Top-level functions: {', '.join(funcs)}")
+                    doc_str = (_ast.get_docstring(mod) or "").strip()
+                    for n in mod.body:
+                        if isinstance(n, _ast.ClassDef):
+                            methods = [
+                                m.name
+                                for m in n.body
+                                if isinstance(m, (_ast.FunctionDef, _ast.AsyncFunctionDef))
+                            ]
+                            classes_info.append({"name": n.name, "methods": methods})
+                        elif isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef)):
+                            funcs_info.append(n.name)
                 except SyntaxError as syn:
-                    summary_lines.append(f"SyntaxError on line {syn.lineno}: {syn.msg}")
+                    syntax_err_msg = f"SyntaxError on line {syn.lineno}: {syn.msg}"
+
+            # Generate natural-language summary (via Groq/LLM if online, else structured AST summary)
+            ai_summary = ""
+            try:
+                from app.agents.llm import LLMFactory
+                llm = LLMFactory.get_chat_model()
+                if llm is not None:
+                    msg = await llm.ainvoke(
+                        f"Explain concisely in 2-3 clear sentences what `{chosen_file}` does based on this code:\n\n{src_text[:3500]}"
+                    )
+                    ai_summary = str(getattr(msg, "content", "")).strip()
+            except Exception:
+                ai_summary = ""
+
+            if not ai_summary:
+                parts = []
+                if doc_str:
+                    parts.append(doc_str.splitlines()[0].strip())
+                if classes_info:
+                    cls_desc = ", ".join(
+                        f"{c['name']} ({', '.join(c['methods'][:6])})" if c["methods"] else c["name"]
+                        for c in classes_info
+                    )
+                    parts.append(f"Defines class(es): {cls_desc}.")
+                if funcs_info:
+                    parts.append(f"Top-level functions: {', '.join(funcs_info[:8])}.")
+                if syntax_err_msg:
+                    parts.append(syntax_err_msg)
+                ai_summary = " ".join(parts) or f"Source file `{chosen_file}` ({line_count} lines)."
+
+            summary_lines = [f"File: {chosen_file} ({line_count} lines)", f"Summary: {ai_summary}"]
+            if classes_info:
+                summary_lines.append("Classes: " + ", ".join(c["name"] for c in classes_info))
+            if funcs_info:
+                summary_lines.append("Functions: " + ", ".join(funcs_info))
             summary_lines.append("\n--- Source Preview ---\n" + src_text[:3000])
             explanation = "\n".join(summary_lines)
+
             state.status = "completed"
             state.artifacts["explanation"] = explanation
             await self.persist_state(state)
@@ -871,6 +914,12 @@ class ChiefOfStaffOrchestrator:
                 "workflow_id": workflow_id,
                 "project_root": project_root,
                 "target_file": chosen_file,
+                "line_count": line_count,
+                "docstring": doc_str,
+                "classes": classes_info,
+                "functions": funcs_info,
+                "summary": ai_summary,
+                "source_preview": src_text[:6000],
                 "explanation": explanation,
             }
 
