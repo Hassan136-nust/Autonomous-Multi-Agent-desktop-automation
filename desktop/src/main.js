@@ -286,6 +286,131 @@ async function handleScanErrors(runCompilers) {
   }
 }
 
+let activeFixWorkflowId = null;
+let selectedClarifyFile = null;
+
+function renderFixState(res) {
+  const clarifyBox = document.getElementById("clarifyBox");
+  const clarifyQ = document.getElementById("clarifyQuestion");
+  const clarifyChips = document.getElementById("clarifyChips");
+  const diffBox = document.getElementById("diffGateBox");
+  const diffTitle = document.getElementById("diffGateTitle");
+  const diffPre = document.getElementById("diffGatePre");
+  const diagBox = document.getElementById("diagBox");
+
+  if (!res) return;
+  if (res.workflow_id) activeFixWorkflowId = res.workflow_id;
+
+  if (res.status === "awaiting_input") {
+    clarifyBox.style.display = "block";
+    diffBox.style.display = "none";
+    const cp = res.clarifying_prompt || {};
+    clarifyQ.textContent = cp.question || "Agent requests clarification:";
+    clarifyChips.innerHTML = "";
+    selectedClarifyFile = null;
+    (cp.candidate_files || []).forEach((fname) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.textContent = fname;
+      chip.className = "btn btn-glass";
+      chip.style.padding = "4px 10px";
+      chip.style.fontSize = "10.5px";
+      chip.addEventListener("click", () => {
+        selectedClarifyFile = fname;
+        document.getElementById("inputClarifyAnswer").value = `Fix ${fname}`;
+      });
+      clarifyChips.appendChild(chip);
+    });
+    if (diagBox) {
+      diagBox.textContent = `Workflow ${res.workflow_id.slice(0, 8)} paused for user clarification.`;
+    }
+    return;
+  }
+
+  if (res.status === "awaiting_approval") {
+    clarifyBox.style.display = "none";
+    diffBox.style.display = "block";
+    const pa = res.pending_approval || {};
+    const testOk = pa.test_passed ? "TESTING PASSED" : "CHECK WARNINGS";
+    diffTitle.textContent = `SHADOW DIFF READY (${res.target_file || pa.target}) · ${testOk} · RISK: ${pa.risk_level || "MEDIUM"} (${pa.risk_score ?? "--"}/100)`;
+    diffPre.textContent = pa.diff || res.staged?.diff || "Staged cleanly in Shadow overlay.";
+    if (diagBox) {
+      diagBox.textContent = `CodingAgent fixed ${res.target_file || pa.target} inside CoW Shadow Overlay.\nReal folder untouched until approved below or via Live Camera (Thumbs Up)!`;
+    }
+    return;
+  }
+
+  clarifyBox.style.display = "none";
+  diffBox.style.display = "none";
+  if (diagBox) {
+    diagBox.textContent = JSON.stringify(res, null, 2);
+  }
+}
+
+async function handleRunAiFix() {
+  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8000").trim();
+  const goal = (document.getElementById("inputFixPrompt")?.value || "").trim();
+  const targetFile = (document.getElementById("inputTargetFile")?.value || "").trim();
+  const requireClarification = Boolean(document.getElementById("chkClarifyFirst")?.checked);
+  const diagBox = document.getElementById("diagBox");
+  if (!goal) {
+    if (diagBox) diagBox.textContent = "Enter a coding/fix prompt above first.";
+    return;
+  }
+  if (diagBox) diagBox.textContent = "Running CodingAgent + TestingAgent in Shadow Workspace...";
+  try {
+    const res = await callNative("run_workspace_fix_prompt", {
+      backendUrl,
+      projectId: activeProjectId,
+      goal,
+      targetFile: targetFile || null,
+      requireClarification,
+    });
+    renderFixState(res);
+  } catch (err) {
+    if (diagBox) diagBox.textContent = `AI Fix error: ${String(err)}`;
+  }
+}
+
+async function handleSendClarify() {
+  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8000").trim();
+  const answer = (document.getElementById("inputClarifyAnswer")?.value || "").trim();
+  if (!activeFixWorkflowId || !answer) return;
+  try {
+    const res = await callNative("submit_workflow_input", {
+      backendUrl,
+      workflowId: activeFixWorkflowId,
+      answer,
+      selectedFile: selectedClarifyFile,
+    });
+    renderFixState(res);
+  } catch (err) {
+    document.getElementById("diagBox").textContent = `Clarification error: ${String(err)}`;
+  }
+}
+
+async function handleDiffDecision(decision) {
+  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8000").trim();
+  const diagBox = document.getElementById("diagBox");
+  if (!activeFixWorkflowId) return;
+  try {
+    const res = await callNative("decide_shadow_diff", {
+      backendUrl,
+      workflowId: activeFixWorkflowId,
+      decision,
+    });
+    document.getElementById("diffGateBox").style.display = "none";
+    if (diagBox) {
+      diagBox.textContent = `[${decision.toUpperCase()}]\n${res.message || JSON.stringify(res)}`;
+    }
+    if (decision === "approved" && activeProjectId) {
+      await handleScanErrors(false);
+    }
+  } catch (err) {
+    if (diagBox) diagBox.textContent = `Decision error: ${String(err)}`;
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   refreshHealthAndStatus();
   window.addEventListener("pywebviewready", refreshHealthAndStatus);
@@ -307,6 +432,10 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnLoadPath")?.addEventListener("click", handleLoadPath);
   document.getElementById("btnScanStatic")?.addEventListener("click", () => handleScanErrors(false));
   document.getElementById("btnScanCompilers")?.addEventListener("click", () => handleScanErrors(true));
+  document.getElementById("btnRunAiFix")?.addEventListener("click", handleRunAiFix);
+  document.getElementById("btnSendClarify")?.addEventListener("click", handleSendClarify);
+  document.getElementById("btnApproveDiff")?.addEventListener("click", () => handleDiffDecision("approved"));
+  document.getElementById("btnRejectDiff")?.addEventListener("click", () => handleDiffDecision("rejected"));
 
   document.getElementById("btnManualPair")?.addEventListener("click", async () => {
     const backendUrl = document.getElementById("inputBackendUrl").value.trim();

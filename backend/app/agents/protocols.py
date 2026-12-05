@@ -53,12 +53,14 @@ class WorkflowState(BaseModel):
     goal: str
     mode: str
     project_id: Optional[str] = None
+    project_root: Optional[str] = None
     tenant_id: Optional[str] = None
-    status: str = "created"  # created, planned, executing, awaiting_approval, completed, failed, paused, stopped
+    status: str = "created"  # created, planned, executing, awaiting_input, awaiting_approval, completed, failed, paused, stopped
     current_step: int = 0
     total_steps: int = 0
     plan_dag: List[Dict[str, Any]] = Field(default_factory=list)
     artifacts: Dict[str, Any] = Field(default_factory=dict)
+    clarifying_prompt: Optional[Dict[str, Any]] = None
     pending_approval: Optional[Dict[str, Any]] = None
     conflicts: List[Dict[str, Any]] = Field(default_factory=list)
     retry_history: List[Dict[str, Any]] = Field(default_factory=list)

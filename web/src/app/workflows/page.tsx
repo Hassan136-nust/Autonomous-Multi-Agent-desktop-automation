@@ -256,6 +256,8 @@ export default function WorkflowsPage() {
   const [selectedNodeIdx, setSelectedNodeIdx] = useState<number>(0);
   const [outputView, setOutputView] = useState<"formatted" | "raw">("formatted");
   const [workspaceTab, setWorkspaceTab] = useState<"execution" | "shadow" | "docs">("execution");
+  const [clarifyingPrompt, setClarifyingPrompt] = useState<any | null>(null);
+  const [clarifyAnswer, setClarifyAnswer] = useState("");
 
   const { connected, events } = useOrrerySocket(workflow?.workflow_id);
 
@@ -590,6 +592,82 @@ export default function WorkflowsPage() {
       toast.error("Emergency stop triggered");
     } catch {
       toast.error("Stop signal failed");
+    }
+  };
+
+  const handleWorkspaceFix = async () => {
+    if (!goal.trim()) {
+      toast.error("Describe the code fix or feature first");
+      return;
+    }
+    setLoading(true);
+    setClarifyingPrompt(null);
+    setActiveAgentIdx(3);
+    try {
+      const wf = await apiFetch<any>("/api/v1/workflows", {
+        method: "POST",
+        body: JSON.stringify({
+          mode: "devops",
+          goal: goal.trim(),
+          project_id: activeProject?.id || null,
+        }),
+      });
+      setWorkflow(wf);
+      const fixRes = await apiFetch<any>(`/api/v1/workflows/${wf.workflow_id}/workspace-fix`, {
+        method: "POST",
+        body: JSON.stringify({ require_clarification: false }),
+      });
+      setWorkflow((prev: any) => (prev ? { ...prev, status: fixRes.status } : prev));
+      if (fixRes.status === "awaiting_input") {
+        setClarifyingPrompt(fixRes.clarifying_prompt);
+        setActiveAgentIdx(1);
+        toast("Agent needs clarifying input before patching");
+      } else if (fixRes.status === "awaiting_approval") {
+        setActiveAgentIdx(5);
+        setWorkspaceTab("shadow");
+        setStepResult({
+          status: "awaiting_approval",
+          pending_approval: fixRes.pending_approval,
+          message: `Shadow fix staged for ${fixRes.target_file}. Review diff or Approve on /approvals with Live Camera.`,
+        });
+        toast.success(`Shadow patch staged for ${fixRes.target_file} — Approve in Risk Gate or Camera`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Workspace fix failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleProvideClarification = async (selectedFile?: string) => {
+    const answerText = clarifyAnswer.trim() || (selectedFile ? `Fix ${selectedFile}` : "");
+    if (!workflow?.workflow_id || !answerText) {
+      toast.error("Enter a reply for the agent");
+      return;
+    }
+    setLoading(true);
+    try {
+      const fixRes = await apiFetch<any>(`/api/v1/workflows/${workflow.workflow_id}/provide-input`, {
+        method: "POST",
+        body: JSON.stringify({ answer: answerText, selected_file: selectedFile || null }),
+      });
+      setClarifyingPrompt(null);
+      setClarifyAnswer("");
+      setWorkflow((prev: any) => (prev ? { ...prev, status: fixRes.status } : prev));
+      if (fixRes.status === "awaiting_approval") {
+        setActiveAgentIdx(5);
+        setWorkspaceTab("shadow");
+        setStepResult({
+          status: "awaiting_approval",
+          pending_approval: fixRes.pending_approval,
+          message: `Shadow patch staged for ${fixRes.target_file} — Approve in Shadow Tab or Live Camera.`,
+        });
+        toast.success(`Staged fix for ${fixRes.target_file} in Shadow Workspace`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Clarification failed");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -931,6 +1009,15 @@ export default function WorkflowsPage() {
             </button>
 
             <button
+              onClick={handleWorkspaceFix}
+              disabled={loading}
+              className="bg-[#583996] text-white px-5 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 hover:bg-[#472D7A] disabled:opacity-50 cursor-pointer"
+            >
+              <GitBranch className="w-4 h-4" />
+              Fix Opened Project (Shadow)
+            </button>
+
+            <button
               onClick={() => handleRunCollaborative(true, false)}
               disabled={loading}
               className="bg-purple-700 text-white px-5 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 hover:bg-purple-800 disabled:opacity-50 cursor-pointer"
@@ -982,6 +1069,46 @@ export default function WorkflowsPage() {
             )}
           </div>
         </div>
+
+        {/* Interactive Agent Clarifying Input Card (Slice B) */}
+        {workflow?.status === "awaiting_input" && clarifyingPrompt && (
+          <div className="rounded-[24px] bg-amber-50 border border-amber-300 p-5 space-y-3 shadow-sm">
+            <div className="text-xs font-mono font-bold text-amber-900">
+              AGENT CLARIFICATION NEEDED ({activeProject?.name || "Active Project"})
+            </div>
+            <p className="text-sm font-medium text-[#1C1921]">{clarifyingPrompt.question}</p>
+            {Array.isArray(clarifyingPrompt.candidate_files) && clarifyingPrompt.candidate_files.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {clarifyingPrompt.candidate_files.map((fname: string) => (
+                  <button
+                    key={fname}
+                    type="button"
+                    onClick={() => handleProvideClarification(fname)}
+                    className="px-3 py-1 rounded-full bg-white border border-amber-300 text-xs font-mono text-[#1C1921] hover:bg-amber-100 cursor-pointer"
+                  >
+                    Fix {fname}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-2">
+              <input
+                value={clarifyAnswer}
+                onChange={(e) => setClarifyAnswer(e.target.value)}
+                placeholder="Type clarification / constraints for CodingAgent..."
+                className="flex-1 rounded-full bg-white border border-amber-300 px-4 py-2 text-xs text-[#1C1921] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => handleProvideClarification()}
+                disabled={loading}
+                className="bg-[#1C1921] text-white px-4 py-2 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Submit &amp; Resume
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Side-by-Side Conflict Resolution Card (Proposal A vs Proposal B) */}
         <AnimatePresence>
@@ -1422,6 +1549,7 @@ export default function WorkflowsPage() {
             activeTab={workspaceTab === "shadow" ? "shadow" : "docs"}
             latestOutput={latestFormattedText}
             workflowId={workflow?.workflow_id}
+            projectId={activeProject?.id}
           />
         )}
       </div>

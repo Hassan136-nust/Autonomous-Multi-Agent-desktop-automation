@@ -152,6 +152,42 @@
                 </div>
               </div>
             </div>
+
+            <!-- Slice B: Antigravity Coding Prompt, Interactive Clarification & Shadow Diff Review -->
+            <div style="border-top: 1px solid rgba(199,181,226,0.45); padding-top: 14px; display: flex; flex-direction: column; gap: 10px;">
+              <div class="section-label">SLICE B · AI CODING FIX IN SHADOW WORKSPACE + INTERACTIVE CLARIFICATION</div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <input id="inputFixPrompt" class="input-pill" placeholder="Enter coding task on opened project (e.g. Fix syntax error in broken.py)..." style="flex: 2; min-width: 240px;" />
+                <input id="inputTargetFile" class="input-pill" placeholder="Optional target file..." style="flex: 1; min-width: 140px;" />
+                <label style="font-size: 11px; color: var(--text-secondary); display: flex; align-items: center; gap: 5px; cursor: pointer;">
+                  <input type="checkbox" id="chkClarifyFirst" /> Ask input first
+                </label>
+                <button id="btnRunAiFix" class="btn btn-dark">Run AI Fix (Shadow)</button>
+              </div>
+
+              <!-- Clarification Card (when status == awaiting_input) -->
+              <div id="clarifyBox" class="mono-box" style="display: none; background: #FFFBEB; border-color: #FCD34D;">
+                <div style="font-weight: 700; color: #92400E; margin-bottom: 6px;" id="clarifyQuestion">Agent needs clarification:</div>
+                <div id="clarifyChips" style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;"></div>
+                <div style="display: flex; gap: 8px;">
+                  <input id="inputClarifyAnswer" class="input-pill" placeholder="Reply to agent (e.g. broken.py or guidance)..." style="flex: 1;" />
+                  <button id="btnSendClarify" class="btn btn-plum">Submit Input &amp; Resume</button>
+                </div>
+              </div>
+
+              <!-- Shadow Diff Approval Box (when status == awaiting_approval) -->
+              <div id="diffGateBox" class="mono-box" style="display: none; background: #F8FAFC; border-color: #C7B5E2;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+                  <span id="diffGateTitle" style="font-weight: 700; color: #583996;">SHADOW PATCH READY FOR APPROVAL</span>
+                  <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <button id="btnApproveDiff" class="btn btn-dark">Approve &amp; Write to Disk</button>
+                    <button id="btnCameraApproveDiff" class="btn btn-plum" data-route="/approvals">Approve via Live Camera</button>
+                    <button id="btnRejectDiff" class="btn btn-danger">Reject &amp; Discard</button>
+                  </div>
+                </div>
+                <pre id="diffGatePre" style="margin: 0; white-space: pre-wrap; font-size: 11px; color: #1C1921;"></pre>
+              </div>
+            </div>
           </div>
 
           <div class="grid-2">

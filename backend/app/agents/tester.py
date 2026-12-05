@@ -22,13 +22,15 @@ class TestingAgent:
         workflow_id: str,
         task_id: str = "testing-check",
         target_files: List[str] = None,
+        workspace_override: Any = None,
     ) -> AgentMessageEnvelope:
         """
         Validates staged Python/code files inside the Shadow Workspace overlay
         via syntax/compilation & assertion checks before disk promotion.
         """
-        overlay_dir = shadow_workspace.get_shadow_dir(workflow_id)
-        staged = shadow_workspace.list_staged_diffs(workflow_id=workflow_id)
+        ws = workspace_override or shadow_workspace
+        overlay_dir = ws.get_shadow_dir(workflow_id)
+        staged = ws.list_staged_diffs(workflow_id=workflow_id)
         checked_files = target_files or [f["relative_path"] for f in staged]
 
         errors: List[str] = []
@@ -37,7 +39,7 @@ class TestingAgent:
         for rel in checked_files:
             candidate = os.path.join(overlay_dir, rel)
             if not os.path.exists(candidate):
-                candidate = os.path.join(shadow_workspace.base_dir, rel)
+                candidate = os.path.join(ws.base_dir, rel)
             if not os.path.exists(candidate):
                 continue
 

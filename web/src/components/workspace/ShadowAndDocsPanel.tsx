@@ -9,12 +9,14 @@ interface ShadowAndDocsPanelProps {
   activeTab: "shadow" | "docs";
   latestOutput?: string;
   workflowId?: string;
+  projectId?: string;
 }
 
 export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
   activeTab,
   latestOutput,
   workflowId,
+  projectId,
 }) => {
   const [stagedFiles, setStagedFiles] = useState<any[]>([]);
   const [filePath, setFilePath] = useState("");
@@ -29,11 +31,15 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
 
   const loadDiffs = async () => {
     try {
-      const q = workflowId ? `?workflow_id=${encodeURIComponent(workflowId)}` : "";
+      const params = new URLSearchParams();
+      if (workflowId) params.set("workflow_id", workflowId);
+      if (projectId) params.set("project_id", projectId);
+      const q = params.toString() ? `?${params.toString()}` : "";
       const data = await apiFetch<any>(`/api/v1/shadow/diffs${q}`);
       let files = data.staged_files || [];
       if (files.length === 0 && workflowId) {
-        const globalData = await apiFetch<any>("/api/v1/shadow/diffs");
+        const pq = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
+        const globalData = await apiFetch<any>(`/api/v1/shadow/diffs${pq}`);
         files = globalData.staged_files || [];
       }
       setStagedFiles(files);
@@ -54,7 +60,7 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
   useEffect(() => {
     loadDiffs();
     loadDocs();
-  }, []);
+  }, [workflowId, projectId]);
 
   useEffect(() => {
     if (latestOutput && !fileContent) {
@@ -71,7 +77,12 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
     try {
       await apiFetch("/api/v1/shadow/stage", {
         method: "POST",
-        body: JSON.stringify({ relative_path: filePath.trim(), new_content: fileContent }),
+        body: JSON.stringify({
+          relative_path: filePath.trim(),
+          new_content: fileContent,
+          workflow_id: workflowId || null,
+          project_id: projectId || null,
+        }),
       });
       toast.success(`Staged ${filePath} in Shadow Workspace`);
       setFilePath("");
@@ -86,7 +97,7 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
     try {
       const res = await apiFetch<any>("/api/v1/shadow/run-tests", {
         method: "POST",
-        body: JSON.stringify({ workflow_id: workflowId || null }),
+        body: JSON.stringify({ workflow_id: workflowId || null, project_id: projectId || null }),
       });
       setTestResult(res.payload || res);
       if (res.payload?.passed) {
@@ -103,7 +114,7 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
     try {
       const res = await apiFetch<any>("/api/v1/shadow/promote-all", {
         method: "POST",
-        body: JSON.stringify({ workflow_id: workflowId || null }),
+        body: JSON.stringify({ workflow_id: workflowId || null, project_id: projectId || null }),
       });
       toast.success(`Atomically promoted ${res.count ?? 0} file(s) to live workspace`);
       loadDiffs();
@@ -116,7 +127,11 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
     try {
       await apiFetch("/api/v1/shadow/promote", {
         method: "POST",
-        body: JSON.stringify({ relative_path: relPath, workflow_id: workflowId || null }),
+        body: JSON.stringify({
+          relative_path: relPath,
+          workflow_id: workflowId || null,
+          project_id: projectId || null,
+        }),
       });
       toast.success(`Promoted ${relPath} to live workspace`);
       loadDiffs();
@@ -129,7 +144,11 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
     try {
       await apiFetch("/api/v1/shadow/discard", {
         method: "POST",
-        body: JSON.stringify({ relative_path: relPath, workflow_id: workflowId || null }),
+        body: JSON.stringify({
+          relative_path: relPath,
+          workflow_id: workflowId || null,
+          project_id: projectId || null,
+        }),
       });
       toast("Rolled back staged change");
       loadDiffs();

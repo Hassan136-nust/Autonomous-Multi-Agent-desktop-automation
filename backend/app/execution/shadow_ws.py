@@ -173,3 +173,16 @@ class ShadowWorkspace:
 
 
 shadow_workspace = ShadowWorkspace()
+_SHADOW_CACHE: Dict[str, ShadowWorkspace] = {}
+
+
+def get_shadow_workspace(base_dir: Optional[str] = None) -> ShadowWorkspace:
+    """Returns a scoped ShadowWorkspace bound to a real opened project root (CoW isolated)."""
+    if not base_dir:
+        return shadow_workspace
+    norm = os.path.realpath(base_dir)
+    if norm == os.path.realpath(shadow_workspace.base_dir):
+        return shadow_workspace
+    if norm not in _SHADOW_CACHE:
+        _SHADOW_CACHE[norm] = ShadowWorkspace(norm)
+    return _SHADOW_CACHE[norm]

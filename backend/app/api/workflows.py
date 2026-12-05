@@ -47,6 +47,17 @@ class KillSwitchRequest(BaseModel):
     reason: str = Field(default="")
 
 
+class WorkspaceFixRequest(BaseModel):
+    target_file: Optional[str] = Field(default=None)
+    require_clarification: bool = Field(default=False)
+    user_input: Optional[str] = Field(default=None)
+
+
+class ProvideInputRequest(BaseModel):
+    answer: str = Field(..., min_length=1, description="Human clarification answer")
+    selected_file: Optional[str] = Field(default=None)
+
+
 @router.post("")
 async def create_workflow(req: CreateWorkflowRequest, request: Request):
     valid_modes = ["chief_of_staff", "business_ops", "deep_research", "it_admin", "devops"]
@@ -205,6 +216,33 @@ async def get_workflow_events(workflow_id: str, event_type: Optional[str] = None
 @router.post("/{workflow_id}/kill-switch")
 async def trigger_kill_switch(workflow_id: str, req: KillSwitchRequest):
     res = await chief_of_staff.apply_kill_switch(workflow_id, req.tier, req.reason)
+    if "error" in res:
+        raise HTTPException(status_code=400, detail=res["error"])
+    return res
+
+
+@router.post("/{workflow_id}/workspace-fix")
+async def run_workspace_coding_fix(workflow_id: str, req: Optional[WorkspaceFixRequest] = None):
+    """Runs Slice B workspace error scan, optional clarification prompt, and Shadow patch."""
+    res = await chief_of_staff.run_workspace_fix(
+        workflow_id=workflow_id,
+        target_file=req.target_file if req else None,
+        require_clarification=req.require_clarification if req else False,
+        user_input=req.user_input if req else None,
+    )
+    if "error" in res:
+        raise HTTPException(status_code=400, detail=res["error"])
+    return res
+
+
+@router.post("/{workflow_id}/provide-input")
+async def provide_workflow_clarification(workflow_id: str, req: ProvideInputRequest):
+    """Provides interactive user clarification and resumes CodingAgent Shadow fix."""
+    res = await chief_of_staff.submit_user_input(
+        workflow_id=workflow_id,
+        answer=req.answer,
+        selected_file=req.selected_file,
+    )
     if "error" in res:
         raise HTTPException(status_code=400, detail=res["error"])
     return res

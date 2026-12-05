@@ -192,6 +192,53 @@ class CompanionBridge:
         content = safe.read_text(encoding="utf-8", errors="replace")[:24000]
         return {"relative_path": rel, "content": content}
 
+    def run_workspace_fix_prompt(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        backend_url = str(args.get("backendUrl") or self.backend_url).rstrip("/")
+        goal = str(args.get("goal") or "").strip()
+        if not goal:
+            raise ValueError("Enter a coding/fix prompt first.")
+        project_id = str(args.get("projectId") or (self.active_project or {}).get("id") or "").strip() or None
+        wf = _http_json(
+            "POST",
+            f"{backend_url}/api/v1/workflows",
+            {"mode": "devops", "goal": goal, "project_id": project_id},
+        )
+        wid = wf["workflow_id"]
+        res = _http_json(
+            "POST",
+            f"{backend_url}/api/v1/workflows/{wid}/workspace-fix",
+            {
+                "target_file": (args.get("targetFile") or None),
+                "require_clarification": bool(args.get("requireClarification", False)),
+            },
+            timeout=25.0,
+        )
+        return res
+
+    def submit_workflow_input(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        backend_url = str(args.get("backendUrl") or self.backend_url).rstrip("/")
+        wid = str(args.get("workflowId") or "").strip()
+        answer = str(args.get("answer") or "").strip()
+        if not wid or not answer:
+            raise ValueError("workflowId and answer are required.")
+        return _http_json(
+            "POST",
+            f"{backend_url}/api/v1/workflows/{wid}/provide-input",
+            {"answer": answer, "selected_file": (args.get("selectedFile") or None)},
+            timeout=25.0,
+        )
+
+    def decide_shadow_diff(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        backend_url = str(args.get("backendUrl") or self.backend_url).rstrip("/")
+        wid = str(args.get("workflowId") or "").strip()
+        decision = str(args.get("decision") or "approved").strip()
+        return _http_json(
+            "POST",
+            f"{backend_url}/api/v1/approvals/{wid}/decide",
+            {"decision": decision, "reason": f"Desktop {decision} via Shadow Diff Review"},
+            timeout=25.0,
+        )
+
     def pair_companion_device(self, args: Dict[str, Any]) -> Dict[str, Any]:
         backend_url = str(args.get("backendUrl") or self.backend_url).rstrip("/")
         pairing_code = str(args.get("pairingCode") or "").strip()
