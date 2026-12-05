@@ -29,6 +29,7 @@ class ChiefOfStaffOrchestrator:
     def __init__(self):
         # In-memory active workflow state store (backed by PostgreSQL checkpoints)
         self.active_workflows: Dict[str, WorkflowState] = {}
+        self.latest_workflow_id: Optional[str] = None
 
     def create_workflow(
         self,
@@ -52,6 +53,7 @@ class ChiefOfStaffOrchestrator:
             plan_dag=plan
         )
         self.active_workflows[workflow_id] = state
+        self.latest_workflow_id = workflow_id
 
         # Record creation in tamper-evident audit ledger & 10.3 initialization events
         audit_ledger.append(
@@ -110,6 +112,7 @@ class ChiefOfStaffOrchestrator:
                 plan_dag=plan,
             )
         self.active_workflows[workflow_id] = state
+        self.latest_workflow_id = workflow_id
         return state
 
     async def persist_state(self, state: WorkflowState) -> None:
@@ -441,6 +444,7 @@ class ChiefOfStaffOrchestrator:
         state = await self.get_or_hydrate_workflow(workflow_id)
         if not state:
             return {"error": "Workflow not found"}
+        self.latest_workflow_id = workflow_id
 
         if tier == "tier_1_pause":
             state.status = "paused"
@@ -487,6 +491,7 @@ class ChiefOfStaffOrchestrator:
         state = await self.get_or_hydrate_workflow(workflow_id)
         if not state:
             return {"error": "Workflow not found"}
+        self.latest_workflow_id = workflow_id
         normalized: List[Dict[str, Any]] = []
         for idx, step in enumerate(plan_steps, start=1):
             s = dict(step)
@@ -512,6 +517,7 @@ class ChiefOfStaffOrchestrator:
         state = await self.get_or_hydrate_workflow(workflow_id)
         if not state:
             return {"error": "Workflow not found"}
+        self.latest_workflow_id = workflow_id
 
         state.status = "executing"
         messages: List[Dict[str, Any]] = []
@@ -803,6 +809,7 @@ class ChiefOfStaffOrchestrator:
         state = await self.get_or_hydrate_workflow(workflow_id)
         if not state:
             return {"error": "Workflow not found"}
+        self.latest_workflow_id = workflow_id
 
         project_root = await self._resolve_project_root(state)
         state.project_root = project_root
@@ -982,6 +989,28 @@ class ChiefOfStaffOrchestrator:
             require_clarification=False,
             user_input=answer,
         )
+
+    async def get_active_summary(self) -> Optional[Dict[str, Any]]:
+        """Returns the highest-priority live workflow for Desktop <-> Web synchronization."""
+        candidates = list(self.active_workflows.values())
+        priority_statuses = ("awaiting_input", "awaiting_approval", "executing")
+        for status_target in priority_statuses:
+            for st in reversed(candidates):
+                if st.status == status_target:
+                    return st.model_dump()
+        if self.latest_workflow_id and self.latest_workflow_id in self.active_workflows:
+            return self.active_workflows[self.latest_workflow_id].model_dump()
+        if candidates:
+            return candidates[-1].model_dump()
+        try:
+            rows = await WorkflowPersistenceService.list_active_workflows(limit=1)
+            if rows:
+                st = await self.get_or_hydrate_workflow(rows[0].id)
+                if st:
+                    return st.model_dump()
+        except Exception:
+            pass
+        return None
 
 
 # Global singleton instance

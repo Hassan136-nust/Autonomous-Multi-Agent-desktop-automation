@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { LenisProvider } from "@/components/providers/LenisProvider";
+import { FloatingCameraDock } from "@/components/gestures/FloatingCameraDock";
 import { Toaster } from "react-hot-toast";
 
 const geistSans = Geist({
@@ -38,7 +39,8 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-[#F5F2FA] text-[#1C1921]">
         <LenisProvider>
           {children}
-          <Toaster position="bottom-right" />
+          <FloatingCameraDock />
+          <Toaster position="bottom-left" />
         </LenisProvider>
       </body>
     </html>

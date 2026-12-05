@@ -137,6 +137,13 @@ async def run_workflow_react(workflow_id: str):
     return result
 
 
+@router.get("/active")
+async def get_active_workflow_summary():
+    """Returns the currently active / paused workflow for Desktop <-> Web synchronization."""
+    active = await chief_of_staff.get_active_summary()
+    return {"active_workflow": active}
+
+
 @router.get("/{workflow_id}")
 async def get_workflow(workflow_id: str):
     state = await chief_of_staff.get_or_hydrate_workflow(workflow_id)

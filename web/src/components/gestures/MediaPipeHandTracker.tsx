@@ -7,6 +7,7 @@ export type DetectedGesture = "NONE" | "THUMBS_UP" | "OPEN_PALM";
 
 interface MediaPipeHandTrackerProps {
   onGestureConfirmed: (gesture: "thumbs_up" | "open_palm") => void;
+  compact?: boolean;
 }
 
 const HAND_CONNECTIONS: [number, number][] = [
@@ -41,6 +42,7 @@ function classifyLandmarks(lm: { x: number; y: number; z: number }[]): DetectedG
 
 export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
   onGestureConfirmed,
+  compact = false,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -172,21 +174,25 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
   }, []);
 
   return (
-    <div className="glass-card rounded-[28px] p-6 space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-xs font-mono font-bold text-[#585066]">
-          MEDIAPIPE 21-LANDMARK HAND TRACKER
+    <div className={compact ? "space-y-2.5" : "glass-card rounded-[28px] p-6 space-y-4"}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-mono font-bold text-[#585066]">
+          {compact ? "LIVE CAMERA (21 LANDMARKS)" : "MEDIAPIPE 21-LANDMARK HAND TRACKER"}
         </span>
         <button
           onClick={startTracking}
-          className="bg-[#1C1921] text-white px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 cursor-pointer hover:bg-[#312B3B]"
+          className="bg-[#1C1921] text-white px-3.5 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-[#312B3B]"
         >
           <Camera className="w-3.5 h-3.5" />
-          {cameraActive ? (modelReady ? "21 Landmarks Live" : "Loading Model...") : "Enable Webcam"}
+          {cameraActive ? (modelReady ? "Live" : "Loading...") : "Enable Webcam"}
         </button>
       </div>
 
-      <div className="relative h-72 rounded-2xl bg-[#0F0C18] overflow-hidden flex items-center justify-center border border-white/60">
+      <div
+        className={`relative ${
+          compact ? "h-44 rounded-xl" : "h-72 rounded-2xl"
+        } bg-[#0F0C18] overflow-hidden flex items-center justify-center border border-white/60`}
+      >
         <video
           ref={videoRef}
           autoPlay

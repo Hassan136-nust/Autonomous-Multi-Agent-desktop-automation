@@ -120,6 +120,30 @@ async function refreshHealthAndStatus() {
   } catch {
     // Non-desktop preview
   }
+
+  // Live Cross-App Sync with Web Console / Floating Camera Gate
+  try {
+    const wfRes = await fetch(`${backendUrl}/api/v1/workflows/active`);
+    if (wfRes.ok) {
+      const wfData = await wfRes.json();
+      const aw = wfData.active_workflow;
+      if (aw && aw.workflow_id && aw.workflow_id === activeFixWorkflowId) {
+        if (aw.status === "completed" && document.getElementById("diffGateBox")?.style.display !== "none") {
+          document.getElementById("diffGateBox").style.display = "none";
+          const promoted = aw.artifacts?.promoted_files || [];
+          const diagBox = document.getElementById("diagBox");
+          if (diagBox) {
+            diagBox.textContent = `[LIVE SYNC · APPROVED VIA CAMERA / WEB]\nPromoted ${promoted.length} file(s): ${promoted.join(", ")}`;
+          }
+          if (activeProjectId) {
+            handleScanErrors(false);
+          }
+        }
+      }
+    }
+  } catch {
+    // Non-blocking sync check
+  }
 }
 
 async function runAutoPair() {

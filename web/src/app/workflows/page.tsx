@@ -270,12 +270,49 @@ export default function WorkflowsPage() {
     }
   }, [workflow?.workflow_id, workflow?.plan_dag]);
 
-  // Drive swarm animation strictly from real backend Socket.IO agent handoff events
+  // Sync active workflow state from Desktop Companion / global Socket.IO events
+  useEffect(() => {
+    const syncActive = async () => {
+      try {
+        const res = await apiFetch<{ active_workflow?: any }>("/api/v1/workflows/active");
+        const aw = res.active_workflow;
+        if (!aw) return;
+        if (!workflow || workflow.workflow_id === aw.workflow_id || aw.status === "awaiting_input" || aw.status === "awaiting_approval") {
+          setWorkflow(aw);
+          if (aw.status === "awaiting_input" && aw.clarifying_prompt) {
+            setClarifyingPrompt(aw.clarifying_prompt);
+            setActiveAgentIdx(1);
+          } else {
+            setClarifyingPrompt(null);
+          }
+          if (aw.status === "awaiting_approval" && aw.pending_approval) {
+            setActiveAgentIdx(5);
+            setStepResult({
+              status: "awaiting_approval",
+              pending_approval: aw.pending_approval,
+              message: `Synced pending action: ${aw.pending_approval.description}`,
+            });
+          }
+        }
+      } catch {
+        // Offline fallback
+      }
+    };
+    syncActive();
+  }, []);
+
+  // Drive swarm animation & auto-sync strictly from real backend Socket.IO events
   useEffect(() => {
     if (events.length === 0) return;
     const latest = events[0];
-    const innerEvent = latest.event === "system.event_feed" ? latest.payload?.event : latest.event;
-    const payload = latest.event === "system.event_feed" ? latest.payload?.payload : latest.payload?.payload || latest.payload;
+    const innerEvent =
+      latest.event === "system.event_feed"
+        ? latest.payload?.event_type || latest.payload?.event
+        : latest.event;
+    const payload =
+      latest.event === "system.event_feed"
+        ? latest.payload?.payload
+        : latest.payload?.payload || latest.payload;
 
     if (innerEvent === "agent.handoff" && payload) {
       const from = mapAgentRoleToIdx(payload.sender);
@@ -292,10 +329,34 @@ export default function WorkflowsPage() {
       setActiveEdge({ from: 0, to, message: msg });
       setActiveAgentIdx(to);
       setVisitedNodes((prev) => Array.from(new Set([...prev, 0, to])));
-    } else if (innerEvent === "approval.requested") {
-      setActiveEdge({ from: 4, to: 5, message: "Risk Gate: Human Authorization Required" });
-      setActiveAgentIdx(5);
-      setVisitedNodes((prev) => Array.from(new Set([...prev, 4, 5])));
+    } else if (
+      innerEvent === "approval.requested" ||
+      innerEvent === "agent.clarification_requested" ||
+      innerEvent === "shadow.staged" ||
+      innerEvent === "shadow.promoted_all"
+    ) {
+      if (innerEvent === "approval.requested") {
+        setActiveEdge({ from: 4, to: 5, message: "Risk Gate: Human Authorization Required" });
+        setActiveAgentIdx(5);
+        setVisitedNodes((prev) => Array.from(new Set([...prev, 4, 5])));
+      }
+      apiFetch<{ active_workflow?: any }>("/api/v1/workflows/active")
+        .then((res) => {
+          const aw = res.active_workflow;
+          if (!aw) return;
+          setWorkflow(aw);
+          setClarifyingPrompt(aw.status === "awaiting_input" ? aw.clarifying_prompt : null);
+          if (aw.status === "awaiting_approval" && aw.pending_approval) {
+            setStepResult({
+              status: "awaiting_approval",
+              pending_approval: aw.pending_approval,
+              message: `Risk Gate: ${aw.pending_approval.description}`,
+            });
+          } else if (innerEvent === "shadow.promoted_all") {
+            setWorkspaceTab("shadow");
+          }
+        })
+        .catch(() => {});
     }
   }, [events]);
 
