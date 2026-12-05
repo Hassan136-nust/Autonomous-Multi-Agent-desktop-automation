@@ -50,70 +50,88 @@ const SWARM_NODES: SwarmNode[] = [
   {
     id: "supervisor",
     label: "Supervisor",
-    role: "Orchestrates goal decomposition & delegates tasks",
+    role: "Orchestrates goal decomposition, retries & conflict verdicts",
     avatar: "/robot.png",
     color: "#A855F7",
-    x: 16,
+    x: 11,
     y: 50,
   },
   {
     id: "planner",
     label: "Planner",
-    role: "Builds multi-step execution DAG & risk classification",
+    role: "Builds editable multi-step DAG & assigns risk levels",
     avatar: "/agents/agent-supervisor.jpg",
     color: "#6366F1",
-    x: 36,
-    y: 24,
+    x: 28,
+    y: 23,
   },
   {
-    id: "researcher",
-    label: "Researcher",
-    role: "Runs Tavily live web search & RAG policy retrieval",
+    id: "research",
+    label: "Research",
+    role: "Queries repo files, Tavily search & pgvector RAG",
     avatar: "/agents/agent-researcher.jpg",
     color: "#0EA5E9",
-    x: 36,
-    y: 76,
+    x: 28,
+    y: 77,
   },
   {
-    id: "worker",
-    label: "Worker",
-    role: "Executes tools, drafts artifacts & stages Copy-on-Write",
+    id: "coding",
+    label: "Coding",
+    role: "Writes patches exclusively inside CoW Shadow Workspace",
     avatar: "/agents/agent-worker.jpg",
     color: "#10B981",
-    x: 62,
-    y: 24,
+    x: 49,
+    y: 23,
   },
   {
-    id: "validator",
-    label: "Validator",
-    role: "Cross-checks outputs, arithmetic & policy compliance",
+    id: "testing",
+    label: "Testing",
+    role: "Runs allow-listed checks & triggers Coding retry on ERROR_REPORT",
     avatar: "/agents/agent-validator.jpg",
     color: "#EC4899",
-    x: 62,
-    y: 76,
+    x: 49,
+    y: 77,
   },
   {
     id: "security",
-    label: "Risk & Shield",
-    role: "Prompt-injection shield, canary check & human gate",
+    label: "Security",
+    role: "Audits Shadow diffs, AST commands & raises PROPOSAL conflicts",
     avatar: "/agents/agent-security.jpg",
     color: "#F59E0B",
-    x: 84,
+    x: 69,
+    y: 23,
+  },
+  {
+    id: "execution",
+    label: "Execution",
+    role: "Promotes approved Shadow diffs & runs gated actions",
+    avatar: "/agents/agent-risk.jpg",
+    color: "#14B8A6",
+    x: 69,
+    y: 77,
+  },
+  {
+    id: "verification",
+    label: "Verification",
+    role: "Compares outcomes vs goal & compiles final VERDICT report",
+    avatar: "/robot.png",
+    color: "#8B5CF6",
+    x: 89,
     y: 50,
   },
 ];
 
 const SWARM_EDGES: Array<[number, number]> = [
   [0, 1], // Supervisor -> Planner
-  [0, 2], // Supervisor -> Researcher
-  [1, 3], // Planner -> Worker
-  [2, 4], // Researcher -> Validator
-  [2, 3], // Researcher -> Worker
-  [1, 2], // Planner <-> Researcher
-  [3, 4], // Worker <-> Validator
-  [3, 5], // Worker -> Risk & Shield
-  [4, 5], // Validator -> Risk & Shield
-  [5, 0], // Risk & Shield -> Supervisor (feedback loop)
+  [0, 2], // Supervisor -> Research
+  [1, 3], // Planner -> Coding
+  [2, 3], // Research -> Coding
+  [3, 4], // Coding <-> Testing (retry loop)
+  [4, 5], // Testing -> Security
+  [3, 5], // Coding <-> Security (conflict check)
+  [5, 6], // Security -> Execution
+  [6, 7], // Execution -> Verification
+  [7, 0], // Verification -> Supervisor
 ];
 
 function FormattedMarkdownBlock({ text }: { text: string }) {
@@ -213,9 +231,11 @@ function mapAgentRoleToIdx(role?: string): number {
   const r = String(role || "").toLowerCase();
   if (r.includes("plan")) return 1;
   if (r.includes("research")) return 2;
-  if (r.includes("work") || r.includes("exec")) return 3;
-  if (r.includes("valid") || r.includes("qa")) return 4;
+  if (r.includes("work") || r.includes("cod")) return 3;
+  if (r.includes("test") || r.includes("valid") || r.includes("qa")) return 4;
   if (r.includes("secur") || r.includes("risk") || r.includes("shield")) return 5;
+  if (r.includes("exec")) return 6;
+  if (r.includes("verif")) return 7;
   return 0;
 }
 
@@ -225,7 +245,9 @@ export default function WorkflowsPage() {
   const [activeProject, setActiveProject] = useState<ProjectItem | null>(null);
   const [workflow, setWorkflow] = useState<any>(null);
   const [reactOutput, setReactOutput] = useState<any>(null);
+  const [collabOutput, setCollabOutput] = useState<any>(null);
   const [stepResult, setStepResult] = useState<any>(null);
+  const [editableDag, setEditableDag] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeAgentIdx, setActiveAgentIdx] = useState<number>(-1);
   const [activeEdge, setActiveEdge] = useState<{ from: number; to: number; message: string } | null>(null);
@@ -237,6 +259,15 @@ export default function WorkflowsPage() {
 
   const { connected, events } = useOrrerySocket(workflow?.workflow_id);
 
+  // Sync editable DAG whenever workflow plan loads
+  useEffect(() => {
+    if (workflow?.plan_dag) {
+      setEditableDag(workflow.plan_dag);
+    } else {
+      setEditableDag([]);
+    }
+  }, [workflow?.workflow_id, workflow?.plan_dag]);
+
   // Drive swarm animation strictly from real backend Socket.IO agent handoff events
   useEffect(() => {
     if (events.length === 0) return;
@@ -247,7 +278,8 @@ export default function WorkflowsPage() {
     if (innerEvent === "agent.handoff" && payload) {
       const from = mapAgentRoleToIdx(payload.sender);
       const to = mapAgentRoleToIdx(payload.recipient);
-      const msg = String(payload.message || "Communicating...");
+      const msgType = payload.message_type ? `[${payload.message_type}] ` : "";
+      const msg = `${msgType}${String(payload.message || "Communicating...")}`;
       setActiveEdge({ from, to, message: msg });
       setActiveAgentIdx(to);
       setVisitedNodes((prev) => Array.from(new Set([...prev, from, to])));
@@ -268,7 +300,9 @@ export default function WorkflowsPage() {
   const handleReset = () => {
     setWorkflow(null);
     setReactOutput(null);
+    setCollabOutput(null);
     setStepResult(null);
+    setEditableDag([]);
     setActiveAgentIdx(-1);
     setActiveEdge(null);
     setVisitedNodes([]);
@@ -346,6 +380,97 @@ export default function WorkflowsPage() {
       toast.success(`Draft Plan Ready (${created.total_steps} steps) — review DAG before running`);
     } catch (err: any) {
       toast.error(err?.message || "Failed to generate draft plan");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveEditedPlan = async () => {
+    if (!workflow?.workflow_id) return;
+    try {
+      const res = await apiFetch<any>(`/api/v1/workflows/${workflow.workflow_id}/plan`, {
+        method: "PUT",
+        body: JSON.stringify({ plan_dag: editableDag }),
+      });
+      setWorkflow((prev: any) => (prev ? { ...prev, plan_dag: res.plan_dag } : prev));
+      toast.success("Draft Plan updated");
+    } catch {
+      toast.error("Failed to save edited plan");
+    }
+  };
+
+  const handleRunCollaborative = async (injectBugOnce = false, simulateConflict = false) => {
+    setLoading(true);
+    setReactOutput(null);
+    setCollabOutput(null);
+    setStepResult(null);
+    setWorkspaceTab("execution");
+    try {
+      let targetWf = workflow;
+      if (!targetWf || (goal.trim() && targetWf.goal !== goal.trim())) {
+        if (!goal.trim()) {
+          toast.error("Please enter a goal first");
+          setLoading(false);
+          return;
+        }
+        targetWf = await apiFetch<any>("/api/v1/workflows", {
+          method: "POST",
+          body: JSON.stringify({
+            mode,
+            goal: goal.trim(),
+            project_id: activeProject?.id || null,
+          }),
+        });
+        setWorkflow(targetWf);
+      }
+
+      const res = await apiFetch<any>(
+        `/api/v1/workflows/${targetWf.workflow_id}/run-collaborative`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            inject_bug_once: injectBugOnce,
+            simulate_conflict: simulateConflict,
+          }),
+        }
+      );
+      setCollabOutput(res);
+      setWorkflow((prev: any) => (prev ? { ...prev, status: res.status } : prev));
+      setActiveEdge(null);
+      if (res.status === "awaiting_conflict_resolution") {
+        setActiveAgentIdx(5);
+        toast("Conflict escalated: choose Proposal A or Proposal B");
+      } else {
+        setActiveAgentIdx(7);
+        toast.success(`8-Agent Collaboration finished (${res.retry_count || 0} retry cycles)`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "8-Agent collaboration failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResolveConflict = async (choice: "proposal_a" | "proposal_b") => {
+    if (!workflow?.workflow_id) return;
+    setLoading(true);
+    try {
+      const res = await apiFetch<any>(
+        `/api/v1/workflows/${workflow.workflow_id}/resolve-conflict`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            chosen_proposal: choice,
+            rationale: `Human operator selected ${choice}`,
+          }),
+        }
+      );
+      setWorkflow((prev: any) => (prev ? { ...prev, status: res.status || "completed" } : prev));
+      setCollabOutput((prev: any) => (prev ? { ...prev, status: "completed" } : prev));
+      setActiveAgentIdx(7);
+      toast.success(`Resolved conflict via ${choice}`);
+    } catch {
+      toast.error("Conflict resolution failed");
     } finally {
       setLoading(false);
     }
@@ -786,6 +911,15 @@ export default function WorkflowsPage() {
             </button>
 
             <button
+              onClick={() => handleRunCollaborative(true, false)}
+              disabled={loading}
+              className="bg-purple-700 text-white px-5 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 hover:bg-purple-800 disabled:opacity-50 cursor-pointer"
+            >
+              <Activity className="w-4 h-4" />
+              8-Agent Coding/Test Loop
+            </button>
+
+            <button
               onClick={handleDraftPlan}
               disabled={loading}
               className="glass-pill px-5 py-2.5 rounded-full text-xs font-semibold text-[#1C1921] flex items-center gap-2 hover:bg-white disabled:opacity-50 cursor-pointer"
@@ -814,6 +948,57 @@ export default function WorkflowsPage() {
             )}
           </div>
         </div>
+
+        {/* Side-by-Side Conflict Resolution Card (Proposal A vs Proposal B) */}
+        <AnimatePresence>
+          {workflow?.status === "awaiting_conflict_resolution" && collabOutput?.conflict && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="rounded-[24px] bg-purple-50 border border-purple-300 p-5 space-y-4 shadow-sm"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-purple-950">
+                  Agent Conflict Escalation — Human Verdict Required
+                </h3>
+                <span className="px-2.5 py-0.5 rounded-full bg-purple-200 text-purple-900 font-mono text-[10px] font-bold">
+                  TYPED PROPOSAL PROTOCOL
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-2xl bg-white p-4 border border-emerald-200 space-y-2">
+                  <div className="text-xs font-bold text-emerald-900">
+                    {collabOutput.conflict.proposal_a?.title}
+                  </div>
+                  <p className="text-xs text-[#585066]">
+                    {collabOutput.conflict.proposal_a?.rationale}
+                  </p>
+                  <button
+                    onClick={() => handleResolveConflict("proposal_a")}
+                    className="bg-emerald-600 text-white px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
+                  >
+                    Accept Coding Proposal (A)
+                  </button>
+                </div>
+                <div className="rounded-2xl bg-white p-4 border border-amber-200 space-y-2">
+                  <div className="text-xs font-bold text-amber-900">
+                    {collabOutput.conflict.proposal_b?.title}
+                  </div>
+                  <p className="text-xs text-[#585066]">
+                    {collabOutput.conflict.proposal_b?.rationale}
+                  </p>
+                  <button
+                    onClick={() => handleResolveConflict("proposal_b")}
+                    className="bg-amber-600 text-white px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
+                  >
+                    Accept Security Proposal (B)
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Human-in-the-Loop Risk Gate Banner (active when step pauses at risky action) */}
         <AnimatePresence>
@@ -896,19 +1081,29 @@ export default function WorkflowsPage() {
                   Execution DAG ({workflow?.plan_dag?.length || 0} steps)
                 </h2>
                 {workflow?.workflow_id && (
-                  <span className="font-mono text-[10px] text-[#585066]">
-                    ID: {workflow.workflow_id.slice(0, 8)}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {workflow.status === "planned" && editableDag.length > 0 && (
+                      <button
+                        onClick={handleSaveEditedPlan}
+                        className="px-2.5 py-1 rounded-full bg-[#EBE4F7] hover:bg-purple-200 text-[10px] font-mono font-bold text-purple-900 cursor-pointer"
+                      >
+                        Save Edited Plan
+                      </button>
+                    )}
+                    <span className="font-mono text-[10px] text-[#585066]">
+                      ID: {workflow.workflow_id.slice(0, 8)}
+                    </span>
+                  </div>
                 )}
               </div>
 
-              {!workflow?.plan_dag ? (
+              {!editableDag.length ? (
                 <div className="text-sm text-[#585066] py-12 text-center border border-dashed border-[#C7B5E2] rounded-2xl">
-                  Launch a swarm or run a step to generate the real-time execution DAG.
+                  Launch a swarm or click Draft Plan Only to review and edit the execution DAG.
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {workflow.plan_dag.map((step: any, i: number) => {
+                  {editableDag.map((step: any, i: number) => {
                     const currentStepNum = workflow.current_step ?? 0;
                     const isCompleted =
                       workflow.status === "completed" || i + 1 <= currentStepNum;
@@ -919,7 +1114,7 @@ export default function WorkflowsPage() {
 
                     return (
                       <div
-                        key={step.step_number || i}
+                        key={step.step_number || step.step || i}
                         className={`p-4 rounded-2xl border transition-all ${
                           isCompleted
                             ? "bg-emerald-50/70 border-emerald-200"
@@ -935,19 +1130,32 @@ export default function WorkflowsPage() {
                             ) : isCurrentStep ? (
                               <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
                             ) : null}
-                            STEP {step.step_number || i + 1} · {step.assigned_agent}
+                            STEP {step.step_number || step.step || i + 1} · {step.assigned_agent}
                           </span>
                           <span
                             className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                              step.risk_level === "write" || step.risk_level === "destructive"
+                              step.operation === "write" || step.risk_level === "write" || step.risk_level === "destructive"
                                 ? "bg-amber-100 text-amber-800"
                                 : "bg-purple-100 text-purple-700"
                             }`}
                           >
-                            {step.risk_level || "read"}
+                            {step.operation || step.risk_level || "read"}
                           </span>
                         </div>
-                        <p className="text-xs text-[#585066]">{step.description}</p>
+                        {workflow?.status === "planned" ? (
+                          <input
+                            value={step.description || ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setEditableDag((prev) =>
+                                prev.map((s, idx) => (idx === i ? { ...s, description: val } : s))
+                              );
+                            }}
+                            className="w-full mt-1 px-2.5 py-1 rounded-lg bg-white border border-[#C7B5E2]/60 text-xs text-[#1C1921] focus:outline-none"
+                          />
+                        ) : (
+                          <p className="text-xs text-[#585066]">{step.description}</p>
+                        )}
                       </div>
                     );
                   })}
@@ -1029,9 +1237,70 @@ export default function WorkflowsPage() {
                     </div>
                   )}
 
-                  {!loading && !reactOutput && !stepResult && (
+                  {!loading && !reactOutput && !collabOutput && !stepResult && (
                     <div className="flex flex-col items-center justify-center py-14 text-center text-[#585066] text-sm">
-                      Enter a goal above and click <strong>Launch &amp; Execute Swarm</strong> for a full synthesized report, or <strong>Step-by-Step Risk Gate</strong> to inspect each handoff.
+                      Enter a goal above and click <strong>Launch &amp; Execute Swarm</strong>, <strong>8-Agent Coding/Test Loop</strong> (with automatic retry &amp; Shadow diff), or <strong>Draft Plan Only</strong>.
+                    </div>
+                  )}
+
+                  {/* 8-Agent Collaboration & Testing Retry Output */}
+                  {collabOutput && (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-[#C7B5E2]/35">
+                        <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                          Status: {collabOutput.status}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 text-[11px] font-mono font-bold">
+                          Retry Cycles: {collabOutput.retry_count ?? 0}
+                        </span>
+                        <button
+                          onClick={() => setWorkspaceTab("shadow")}
+                          className="px-2.5 py-1 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-mono font-bold cursor-pointer"
+                        >
+                          {collabOutput.staged_files?.length || 1} Staged in Shadow → Review
+                        </button>
+                      </div>
+
+                      {Array.isArray(collabOutput.retry_history) && (
+                        <div className="space-y-2">
+                          <div className="text-[11px] font-mono font-bold text-[#585066]">
+                            CODING ↔ TESTING RETRY LOG
+                          </div>
+                          {collabOutput.retry_history.map((r: any) => (
+                            <div
+                              key={r.attempt}
+                              className={`p-3 rounded-xl border text-xs font-mono ${
+                                r.passed
+                                  ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                                  : "bg-rose-50 border-rose-200 text-rose-900"
+                              }`}
+                            >
+                              Attempt #{r.attempt}: {r.passed ? "PASSED" : `FAILED (${(r.errors || []).join("; ")})`}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {Array.isArray(collabOutput.messages) && (
+                        <div className="space-y-1.5">
+                          <div className="text-[11px] font-mono font-bold text-[#585066]">
+                            TYPED MESSAGE ENVELOPES ({collabOutput.messages.length})
+                          </div>
+                          {collabOutput.messages.map((m: any, idx: number) => (
+                            <div
+                              key={m.message_id || idx}
+                              className="p-2.5 rounded-xl bg-[#F5F2FA] border border-[#C7B5E2]/40 text-xs flex flex-wrap items-center justify-between gap-2"
+                            >
+                              <span className="font-mono font-bold text-[#1C1921]">
+                                [{m.message_type}] {m.sender} → {m.recipient}
+                              </span>
+                              <span className="text-[#585066]">
+                                {m.payload?.summary || "Delivered"}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -1113,6 +1382,7 @@ export default function WorkflowsPage() {
           <ShadowAndDocsPanel
             activeTab={workspaceTab === "shadow" ? "shadow" : "docs"}
             latestOutput={latestFormattedText}
+            workflowId={workflow?.workflow_id}
           />
         )}
       </div>

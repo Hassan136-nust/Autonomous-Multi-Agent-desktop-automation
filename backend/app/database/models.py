@@ -179,6 +179,50 @@ class AuditChainRecord(Base):
     hash = Column(String(64), nullable=False)
 
 
+class AgentMessageRecord(Base):
+    """Persisted typed inter-agent message envelopes (Phase 2)."""
+    __tablename__ = "agent_messages"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    workflow_id = Column(String(64), nullable=False, index=True)
+    task_id = Column(String(64), nullable=True)
+    sender = Column(String(64), nullable=False)
+    recipient = Column(String(64), nullable=False)
+    message_type = Column(String(40), nullable=False)
+    payload = Column(JSON, default=dict)
+    confidence = Column(Float, default=1.0)
+    evidence_ref = Column(JSON, default=list)
+    created_at = Column(DateTime, default=utc_now_naive)
+
+
+class ShadowCheckpointRecord(Base):
+    """Copy-on-Write Shadow Workspace overlay checkpoint history (Phase 2)."""
+    __tablename__ = "shadow_checkpoints"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    workflow_id = Column(String(64), nullable=False, index=True)
+    overlay_path = Column(Text, nullable=False)
+    diff_summary = Column(Text, default="")
+    files_changed = Column(JSON, default=list)
+    status = Column(String(32), default="STAGED")  # STAGED|TESTED_PASS|TESTED_FAIL|PROMOTED|DISCARDED
+    created_at = Column(DateTime, default=utc_now_naive)
+
+
+class WorkflowConflictRecord(Base):
+    """Side-by-side agent PROPOSAL conflict escalation records (Phase 2)."""
+    __tablename__ = "workflow_conflicts"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    workflow_id = Column(String(64), nullable=False, index=True)
+    agent_a = Column(String(64), nullable=False)
+    agent_b = Column(String(64), nullable=False)
+    proposal_a = Column(JSON, default=dict)
+    proposal_b = Column(JSON, default=dict)
+    resolution_status = Column(String(32), default="OPEN")  # OPEN|RESOLVED_AUTO|RESOLVED_HUMAN
+    verdict = Column(JSON, default=dict)
+    created_at = Column(DateTime, default=utc_now_naive)
+
+
 class OutboxEvent(Base):
     """Transactional Outbox table ensuring zero lost Socket.IO / Redis Stream events."""
     __tablename__ = "outbox_events"

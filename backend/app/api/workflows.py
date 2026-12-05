@@ -5,7 +5,7 @@ Workflows & Multi-Agent Swarm API Router
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Any, Dict, List, Optional
 from app.agents.orchestrator import chief_of_staff
 from app.agents.react_agent import run_react_workflow
 from app.core.security import decode_jwt_token
@@ -26,6 +26,20 @@ class CreateWorkflowRequest(BaseModel):
 
 class EmergencyStopRequest(BaseModel):
     reason: str = Field(default="Emergency stop triggered by human operator")
+
+
+class UpdatePlanRequest(BaseModel):
+    plan_dag: List[Dict[str, Any]]
+
+
+class CollaborativeRunRequest(BaseModel):
+    inject_bug_once: bool = False
+    simulate_conflict: bool = False
+
+
+class ResolveConflictRequest(BaseModel):
+    chosen_proposal: str = Field(..., description="proposal_a | proposal_b")
+    rationale: str = Field(default="")
 
 
 @router.post("")
@@ -138,3 +152,38 @@ async def emergency_stop_workflow(workflow_id: str, req: Optional[EmergencyStopR
         raise HTTPException(status_code=400, detail=result["error"])
     await chief_of_staff.persist_state(state)
     return result
+
+
+@router.put("/{workflow_id}/plan")
+async def update_workflow_plan(workflow_id: str, req: UpdatePlanRequest):
+    res = await chief_of_staff.update_plan(workflow_id, req.plan_dag)
+    if "error" in res:
+        raise HTTPException(status_code=404, detail=res["error"])
+    return res
+
+
+@router.post("/{workflow_id}/run-collaborative")
+async def run_collaborative_workflow(
+    workflow_id: str,
+    req: Optional[CollaborativeRunRequest] = None,
+):
+    inject = req.inject_bug_once if req else False
+    conflict = req.simulate_conflict if req else False
+    res = await chief_of_staff.run_collaborative_cycle(
+        workflow_id=workflow_id,
+        inject_bug_once=inject,
+        simulate_conflict=conflict,
+    )
+    if "error" in res:
+        raise HTTPException(status_code=404, detail=res["error"])
+    return res
+
+
+@router.post("/{workflow_id}/resolve-conflict")
+async def resolve_workflow_conflict(workflow_id: str, req: ResolveConflictRequest):
+    if req.chosen_proposal not in ("proposal_a", "proposal_b"):
+        raise HTTPException(status_code=400, detail="chosen_proposal must be proposal_a or proposal_b")
+    res = await chief_of_staff.resolve_conflict(workflow_id, req.chosen_proposal, req.rationale)
+    if "error" in res:
+        raise HTTPException(status_code=400, detail=res["error"])
+    return res

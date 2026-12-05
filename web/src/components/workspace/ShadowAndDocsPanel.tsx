@@ -8,15 +8,18 @@ import { CheckCircle2, FileCode2, FileText, RotateCcw, Search, Upload } from "lu
 interface ShadowAndDocsPanelProps {
   activeTab: "shadow" | "docs";
   latestOutput?: string;
+  workflowId?: string;
 }
 
 export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
   activeTab,
   latestOutput,
+  workflowId,
 }) => {
   const [stagedFiles, setStagedFiles] = useState<any[]>([]);
   const [filePath, setFilePath] = useState("");
   const [fileContent, setFileContent] = useState("");
+  const [testResult, setTestResult] = useState<any>(null);
 
   const [indexedDocs, setIndexedDocs] = useState<any[]>([]);
   const [docTitle, setDocTitle] = useState("");
@@ -26,8 +29,14 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
 
   const loadDiffs = async () => {
     try {
-      const data = await apiFetch<any>("/api/v1/shadow/diffs");
-      setStagedFiles(data.staged_files || []);
+      const q = workflowId ? `?workflow_id=${encodeURIComponent(workflowId)}` : "";
+      const data = await apiFetch<any>(`/api/v1/shadow/diffs${q}`);
+      let files = data.staged_files || [];
+      if (files.length === 0 && workflowId) {
+        const globalData = await apiFetch<any>("/api/v1/shadow/diffs");
+        files = globalData.staged_files || [];
+      }
+      setStagedFiles(files);
     } catch {
       setStagedFiles([]);
     }
@@ -73,11 +82,41 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
     }
   };
 
+  const handleRunTests = async () => {
+    try {
+      const res = await apiFetch<any>("/api/v1/shadow/run-tests", {
+        method: "POST",
+        body: JSON.stringify({ workflow_id: workflowId || null }),
+      });
+      setTestResult(res.payload || res);
+      if (res.payload?.passed) {
+        toast.success("All Shadow Overlay checks passed!");
+      } else {
+        toast.error("Shadow Overlay tests detected failure(s)");
+      }
+    } catch {
+      toast.error("Failed to run Shadow Overlay checks");
+    }
+  };
+
+  const handlePromoteAll = async () => {
+    try {
+      const res = await apiFetch<any>("/api/v1/shadow/promote-all", {
+        method: "POST",
+        body: JSON.stringify({ workflow_id: workflowId || null }),
+      });
+      toast.success(`Atomically promoted ${res.count ?? 0} file(s) to live workspace`);
+      loadDiffs();
+    } catch {
+      toast.error("Atomic promotion failed");
+    }
+  };
+
   const handlePromote = async (relPath: string) => {
     try {
       await apiFetch("/api/v1/shadow/promote", {
         method: "POST",
-        body: JSON.stringify({ relative_path: relPath }),
+        body: JSON.stringify({ relative_path: relPath, workflow_id: workflowId || null }),
       });
       toast.success(`Promoted ${relPath} to live workspace`);
       loadDiffs();
@@ -90,7 +129,7 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
     try {
       await apiFetch("/api/v1/shadow/discard", {
         method: "POST",
-        body: JSON.stringify({ relative_path: relPath }),
+        body: JSON.stringify({ relative_path: relPath, workflow_id: workflowId || null }),
       });
       toast("Rolled back staged change");
       loadDiffs();
@@ -139,13 +178,41 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
             <FileCode2 className="w-4 h-4 text-purple-700" />
             <span>SHADOW WORKSPACE DIFF VIEWER ({stagedFiles.length} STAGED)</span>
           </div>
-          <button
-            onClick={handleStage}
-            className="bg-[#1C1921] text-white px-4 py-2 rounded-full text-xs font-semibold cursor-pointer hover:bg-[#312B3B]"
-          >
-            Stage in Shadow Overlay
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleRunTests}
+              className="glass-pill px-3.5 py-2 rounded-full text-xs font-semibold text-[#1C1921] hover:bg-white cursor-pointer"
+            >
+              Run Overlay Tests
+            </button>
+            {stagedFiles.length > 0 && (
+              <button
+                onClick={handlePromoteAll}
+                className="bg-emerald-600 text-white px-3.5 py-2 rounded-full text-xs font-semibold hover:bg-emerald-700 cursor-pointer"
+              >
+                Promote All Atomically
+              </button>
+            )}
+            <button
+              onClick={handleStage}
+              className="bg-[#1C1921] text-white px-4 py-2 rounded-full text-xs font-semibold cursor-pointer hover:bg-[#312B3B]"
+            >
+              Stage in Shadow Overlay
+            </button>
+          </div>
         </div>
+
+        {testResult && (
+          <div
+            className={`rounded-2xl p-3.5 text-xs font-mono border ${
+              testResult.passed
+                ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                : "bg-rose-50 border-rose-200 text-rose-900"
+            }`}
+          >
+            <strong>Testing Agent Verdict:</strong> {testResult.summary}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="space-y-2.5">
@@ -192,8 +259,25 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
                       </button>
                     </div>
                   </div>
-                  <pre className="whitespace-pre-wrap text-[10px] text-slate-300 bg-white/5 p-2.5 rounded-xl overflow-x-auto">
-                    {f.diff}
+                  <pre className="whitespace-pre-wrap text-[10px] bg-white/5 p-2.5 rounded-xl overflow-x-auto leading-relaxed">
+                    {String(f.diff || "")
+                      .split("\n")
+                      .map((line, idx) => (
+                        <span
+                          key={idx}
+                          className={`block px-1 ${
+                            line.startsWith("+") && !line.startsWith("+++")
+                              ? "text-emerald-300 bg-emerald-500/15"
+                              : line.startsWith("-") && !line.startsWith("---")
+                              ? "text-rose-300 bg-rose-500/15"
+                              : line.startsWith("@@")
+                              ? "text-sky-300"
+                              : "text-slate-300"
+                          }`}
+                        >
+                          {line}
+                        </span>
+                      ))}
                   </pre>
                 </div>
               ))

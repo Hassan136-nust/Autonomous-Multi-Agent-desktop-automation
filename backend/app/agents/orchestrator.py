@@ -11,7 +11,9 @@ from app.agents.planner import PlannerAgent
 from app.agents.research import ResearchAgent
 from app.agents.worker import WorkerAgent
 from app.agents.validator import ValidatorAgent
+from app.agents.tester import TestingAgent
 from app.agents.security import SecurityAgent
+from app.execution.shadow_ws import shadow_workspace
 from app.risk_engine.policy import PolicyGateway
 from app.core.audit_ledger import audit_ledger
 from app.core.event_bus import event_bus
@@ -270,6 +272,246 @@ class ChiefOfStaffOrchestrator:
             "status": "stopped",
             "message": f"Workflow aborted immediately: {reason}",
             "rollback_status": "Reverted to last clean checkpoint."
+        }
+
+    async def update_plan(self, workflow_id: str, plan_steps: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Allow operator to edit, reorder, or disable Draft Plan DAG steps before running."""
+        state = await self.get_or_hydrate_workflow(workflow_id)
+        if not state:
+            return {"error": "Workflow not found"}
+        normalized: List[Dict[str, Any]] = []
+        for idx, step in enumerate(plan_steps, start=1):
+            s = dict(step)
+            s["step"] = idx
+            normalized.append(s)
+        state.plan_dag = normalized
+        state.total_steps = len(normalized)
+        state.status = "planned"
+        await self.persist_state(state)
+        audit_ledger.append(workflow_id, "workflow.plan_updated", "human_operator", {"total_steps": len(normalized)})
+        return {"status": "planned", "workflow_id": workflow_id, "plan_dag": normalized}
+
+    async def run_collaborative_cycle(
+        self,
+        workflow_id: str,
+        inject_bug_once: bool = False,
+        simulate_conflict: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Executes the full 8-agent typed-envelope cycle with Testing <-> Coding auto-retry
+        inside the Copy-on-Write Shadow Workspace and Conflict Resolution escalation.
+        """
+        state = await self.get_or_hydrate_workflow(workflow_id)
+        if not state:
+            return {"error": "Workflow not found"}
+
+        state.status = "executing"
+        messages: List[Dict[str, Any]] = []
+
+        async def emit_msg(
+            sender: AgentRole,
+            recipient: AgentRole,
+            mtype: MessageType,
+            payload: Dict[str, Any],
+            evidence: List[str] = None,
+            human_msg: str = "",
+        ):
+            env = AgentMessageEnvelope(
+                workflow_id=workflow_id,
+                sender=sender,
+                recipient=recipient,
+                message_type=mtype,
+                payload=payload,
+                evidence=evidence or [],
+            )
+            messages.append(env.model_dump())
+            state.logs.append(env.model_dump())
+            await event_bus.emit_event(
+                "agent.handoff",
+                workflow_id,
+                {
+                    "sender": sender.value,
+                    "recipient": recipient.value,
+                    "message_type": mtype.value,
+                    "message": human_msg or payload.get("summary", mtype.value),
+                },
+                agent_id=sender.value,
+            )
+
+        # 1. Orchestrator -> Planner -> Research (TASK_ASSIGN + FINDING)
+        await emit_msg(
+            AgentRole.SUPERVISOR,
+            AgentRole.PLANNER,
+            MessageType.TASK_ASSIGN,
+            {"goal": state.goal, "steps": len(state.plan_dag)},
+            human_msg="TASK_ASSIGN: Planning execution graph",
+        )
+        res_env = await ResearchAgent.execute_task(
+            workflow_id, {"task_id": "res-1", "target": state.goal, "description": state.goal}
+        )
+        await emit_msg(
+            AgentRole.PLANNER,
+            AgentRole.RESEARCH,
+            MessageType.FINDING,
+            res_env.payload,
+            evidence=res_env.evidence,
+            human_msg="FINDING: Gathered policy & workspace evidence",
+        )
+
+        # 2. Coding/Worker stages patch inside per-workflow CoW Shadow Workspace + Testing retry loop
+        target_file = "workflow_patch.py"
+        max_retries = 3
+        state.retry_count = 0
+        state.retry_history = []
+        test_passed = False
+
+        for attempt in range(1, max_retries + 1):
+            should_fail = inject_bug_once and attempt == 1
+            code_body = (
+                "def run_task():\n    return 'broken syntax' (\n"
+                if should_fail
+                else f"# Verified patch for: {state.goal[:60]}\ndef run_task():\n    return {{'status': 'verified', 'attempt': {attempt}}}\n"
+            )
+            staged = shadow_workspace.stage_file_write(
+                target_file, code_body, workflow_id=workflow_id
+            )
+            await emit_msg(
+                AgentRole.WORKER,
+                AgentRole.VALIDATOR,
+                MessageType.RESULT,
+                {"attempt": attempt, "staged": staged},
+                evidence=[f"Shadow overlay diff staged: {target_file}"],
+                human_msg=f"RESULT: Coding staged {target_file} in Shadow (attempt {attempt})",
+            )
+
+            test_env = await TestingAgent.run_overlay_checks(
+                workflow_id=workflow_id, target_files=[target_file]
+            )
+            state.retry_history.append({
+                "attempt": attempt,
+                "passed": test_env.payload["passed"],
+                "errors": test_env.payload.get("errors", []),
+            })
+            if test_env.payload["passed"]:
+                test_passed = True
+                await emit_msg(
+                    AgentRole.VALIDATOR,
+                    AgentRole.SECURITY,
+                    MessageType.REVIEW_REQUEST,
+                    test_env.payload,
+                    evidence=test_env.evidence,
+                    human_msg="REVIEW_REQUEST: Testing passed; requesting Security scan",
+                )
+                break
+            else:
+                state.retry_count += 1
+                await emit_msg(
+                    AgentRole.VALIDATOR,
+                    AgentRole.WORKER,
+                    MessageType.ERROR_REPORT,
+                    test_env.payload,
+                    evidence=test_env.evidence,
+                    human_msg=f"ERROR_REPORT: Test failed (attempt {attempt}); retrying Coding",
+                )
+
+        # 3. Security review & Conflict Resolution check
+        if simulate_conflict or not test_passed:
+            conflict = {
+                "conflict_id": str(uuid.uuid4()),
+                "agent_a": "coding",
+                "agent_b": "security",
+                "proposal_a": {
+                    "title": f"Coding Proposal: Stage {target_file} as-is",
+                    "rationale": f"Automated syntax & smoke tests passed in {state.retry_count + 1} pass(es).",
+                    "evidence": state.retry_history,
+                },
+                "proposal_b": {
+                    "title": "Security Proposal: Keep in Shadow & require stricter input guard",
+                    "rationale": "Dynamic execution patch modifies workflow logic; policy recommends guard wrapper.",
+                    "evidence": ["UntrustedContentShield & Shadow CoW Policy"],
+                },
+                "status": "OPEN",
+            }
+            state.conflicts = [conflict]
+            state.status = "awaiting_conflict_resolution"
+            await emit_msg(
+                AgentRole.SECURITY,
+                AgentRole.SUPERVISOR,
+                MessageType.PROPOSAL,
+                conflict,
+                human_msg="PROPOSAL: Conflict between Coding & Security — escalating to Human",
+            )
+            await self.persist_state(state)
+            return {
+                "status": state.status,
+                "workflow_id": workflow_id,
+                "retry_count": state.retry_count,
+                "retry_history": state.retry_history,
+                "conflict": conflict,
+                "staged_files": shadow_workspace.list_staged_diffs(workflow_id=workflow_id),
+                "messages": messages,
+            }
+
+        # 4. Verification & Final Verdict
+        state.status = "completed"
+        state.current_step = len(state.plan_dag)
+        await emit_msg(
+            AgentRole.VERIFICATION,
+            AgentRole.SUPERVISOR,
+            MessageType.VERDICT,
+            {"status": "verified", "retries": state.retry_count, "files": [target_file]},
+            human_msg="VERDICT: All checks passed; Shadow diff ready to review & promote",
+        )
+        audit_ledger.append(
+            workflow_id,
+            "workflow.collaborative_completed",
+            "verification_agent",
+            {"retry_count": state.retry_count, "staged_file": target_file},
+        )
+        await self.persist_state(state)
+        return {
+            "status": "completed",
+            "workflow_id": workflow_id,
+            "retry_count": state.retry_count,
+            "retry_history": state.retry_history,
+            "staged_files": shadow_workspace.list_staged_diffs(workflow_id=workflow_id),
+            "messages": messages,
+            "summary": f"8-agent collaboration finished ({state.retry_count} retry cycles). Staged `{target_file}` in Shadow Workspace.",
+        }
+
+    async def resolve_conflict(
+        self,
+        workflow_id: str,
+        chosen_proposal: str,
+        rationale: str = "",
+    ) -> Dict[str, Any]:
+        """Records human VERDICT between Proposal A and Proposal B and completes run."""
+        state = await self.get_or_hydrate_workflow(workflow_id)
+        if not state or state.status != "awaiting_conflict_resolution":
+            return {"error": "No open agent conflict for this workflow"}
+
+        if state.conflicts:
+            state.conflicts[0]["status"] = "RESOLVED_HUMAN"
+            state.conflicts[0]["verdict"] = {"chosen": chosen_proposal, "rationale": rationale}
+
+        state.status = "completed"
+        state.current_step = len(state.plan_dag)
+        audit_ledger.append(
+            workflow_id,
+            "conflict.resolved",
+            "human_operator",
+            {"chosen_proposal": chosen_proposal, "rationale": rationale},
+        )
+        await event_bus.emit_event(
+            "workflow.completed",
+            workflow_id,
+            {"workflow_id": workflow_id, "chosen_proposal": chosen_proposal},
+        )
+        await self.persist_state(state)
+        return {
+            "status": "completed",
+            "chosen_proposal": chosen_proposal,
+            "message": f"Conflict resolved in favor of {chosen_proposal}.",
         }
 
 

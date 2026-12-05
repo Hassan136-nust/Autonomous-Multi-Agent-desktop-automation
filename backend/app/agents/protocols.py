@@ -15,6 +15,8 @@ class MessageType(str, Enum):
     TASK_ASSIGN = "TASK_ASSIGN"
     RESULT = "RESULT"
     FINDING = "FINDING"
+    ERROR_REPORT = "ERROR_REPORT"
+    REVIEW_REQUEST = "REVIEW_REQUEST"
     VALIDATION_ERROR = "VALIDATION_ERROR"
     SECURITY_ALERT = "SECURITY_ALERT"
     RISK_QUERY = "RISK_QUERY"
@@ -58,5 +60,8 @@ class WorkflowState(BaseModel):
     plan_dag: List[Dict[str, Any]] = Field(default_factory=list)
     artifacts: Dict[str, Any] = Field(default_factory=dict)
     pending_approval: Optional[Dict[str, Any]] = None
+    conflicts: List[Dict[str, Any]] = Field(default_factory=list)
+    retry_history: List[Dict[str, Any]] = Field(default_factory=list)
+    retry_count: int = 0
     logs: List[Dict[str, Any]] = Field(default_factory=list)
     budget_consumed_usd: float = 0.0
