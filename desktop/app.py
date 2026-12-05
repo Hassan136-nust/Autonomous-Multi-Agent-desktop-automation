@@ -69,7 +69,7 @@ def resolve_safe_target(workspace_root: Path, target: str) -> Path:
     return resolved
 
 
-def _http_json(method: str, url: str, body: Optional[Dict[str, Any]] = None, timeout: float = 6.0) -> Any:
+def _http_json(method: str, url: str, body: Optional[Dict[str, Any]] = None, timeout: float = 20.0) -> Any:
     data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(
         url,
