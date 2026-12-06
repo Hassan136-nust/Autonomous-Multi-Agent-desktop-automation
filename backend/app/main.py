@@ -26,6 +26,8 @@ from app.api.shadow import router as shadow_router
 from app.api.documents import router as documents_router
 from app.api.governance import router as governance_router
 from app.api.projects import router as projects_router
+from app.api.email_triage import router as email_triage_router
+from app.services.scheduler import daily_scheduler
 
 
 @asynccontextmanager
@@ -35,10 +37,12 @@ async def lifespan(app: FastAPI):
         await init_db()
         await task_queue.start()
         await outbox_relay.start()
+        await daily_scheduler.start()
     except Exception:
         pass
     yield
     # Shutdown logic
+    await daily_scheduler.stop()
     await outbox_relay.stop()
     await task_queue.stop()
 
@@ -82,6 +86,7 @@ app.include_router(shadow_router, prefix="/api/v1")
 app.include_router(documents_router, prefix="/api/v1")
 app.include_router(governance_router, prefix="/api/v1")
 app.include_router(projects_router, prefix="/api/v1")
+app.include_router(email_triage_router, prefix="/api/v1")
 
 
 @app.get("/")
