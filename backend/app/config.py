@@ -46,6 +46,21 @@ class Settings(BaseSettings):
     ENABLE_TOUCHLESS_GESTURES: bool = True
     DWELL_TIME_SECONDS: float = 1.5
 
+    # Email Triage Automation (loaded from .env, never hardcoded)
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 465
+    SMTP_SECURE: bool = True
+    SMTP_EMAIL: str = ""
+    SMTP_PASS: str = ""
+    SMTP_FROM: str = ""
+    IMAP_HOST: str = ""
+    IMAP_PORT: int = 993
+    IMAP_EMAIL: str = ""
+    IMAP_PASS: str = ""
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GOOGLE_REDIRECT_URI: str = ""
+
     # Risk Engine Formula Weights (w1 to w5 sum to 1.0)
     WEIGHT_SEVERITY: float = 0.30
     WEIGHT_IRREVERSIBILITY: float = 0.25
