@@ -10,8 +10,23 @@ from typing import Dict, Any, Optional
 from app.agents.orchestrator import chief_of_staff
 from app.core.event_bus import event_bus
 from app.core.audit_ledger import audit_ledger
+from app.execution.os_mouse import os_air_mouse
 
 router = APIRouter(prefix="/gestures", tags=["Vision-Based Spatial Hand Gestures"])
+
+
+class OSCursorToggleRequest(BaseModel):
+    enabled: bool
+
+
+class OSCursorActionRequest(BaseModel):
+    x: float = Field(default=0.5, ge=0.0, le=1.0)
+    y: float = Field(default=0.5, ge=0.0, le=1.0)
+    action: str = Field(
+        default="move",
+        description="move | click | drag_start | drag_end | scroll | release_all",
+    )
+    scroll_delta_y: int = Field(default=0)
 
 
 class GestureEventRequest(BaseModel):
@@ -80,3 +95,26 @@ async def process_gesture_event(req: GestureEventRequest):
         return {"status": "spatial_hover_broadcast"}
 
     return {"status": "gesture_received", "gesture": req.gesture_type}
+
+
+@router.get("/os-cursor/status")
+async def get_os_cursor_status():
+    return os_air_mouse.get_status()
+
+
+@router.post("/os-cursor/toggle")
+async def toggle_os_cursor(req: OSCursorToggleRequest):
+    return os_air_mouse.set_enabled(req.enabled)
+
+
+@router.post("/os-cursor")
+async def control_os_cursor(req: OSCursorActionRequest):
+    valid_actions = ("move", "click", "drag_start", "drag_end", "scroll", "release_all")
+    if req.action not in valid_actions:
+        raise HTTPException(status_code=400, detail=f"Invalid action. Choose from: {valid_actions}")
+    return os_air_mouse.apply_action(
+        x=req.x,
+        y=req.y,
+        action=req.action,
+        scroll_delta_y=req.scroll_delta_y,
+    )

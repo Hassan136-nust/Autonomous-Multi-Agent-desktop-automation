@@ -38,8 +38,14 @@ class TokenBucketRateLimiter(BaseHTTPMiddleware):
         return True
 
     async def dispatch(self, request: Request, call_next) -> Response:
-        # Skip rate limiting for health/metrics endpoints
-        if request.url.path in {"/metrics", "/api/v1/health"}:
+        # Skip rate limiting for health/metrics and high-frequency real-time spatial cursor streams
+        if request.url.path in {
+            "/metrics",
+            "/api/v1/health",
+            "/api/v1/gestures/os-cursor",
+            "/api/v1/gestures/os-cursor/status",
+            "/api/v1/gestures/event",
+        }:
             return await call_next(request)
 
         client_ip = request.client.host if request.client else "unknown"
