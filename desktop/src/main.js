@@ -236,6 +236,83 @@ function escHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+let liveStreamTimer = null;
+
+function highlightActiveTreeFile(targetRel) {
+  const treeList = document.getElementById("fileTreeList");
+  if (!treeList) return;
+  Array.from(treeList.querySelectorAll("button")).forEach((btn) => {
+    const isMatch = btn.textContent === targetRel;
+    btn.style.background = isMatch ? "#1C1921" : "rgba(235,227,247,0.55)";
+    btn.style.color = isMatch ? "#FFFFFF" : "#1C1921";
+    if (isMatch) btn.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  });
+}
+
+function formatDiffLineHtml(line) {
+  const escaped = escHtml(line);
+  if (line.startsWith("+") && !line.startsWith("+++")) {
+    return `<div style="background:rgba(16,185,129,0.18);color:#86EFAC;padding:1px 6px;border-left:3px solid #10B981;">${escaped}</div>`;
+  }
+  if (line.startsWith("-") && !line.startsWith("---")) {
+    return `<div style="background:rgba(244,63,94,0.18);color:#FDA4AF;padding:1px 6px;border-left:3px solid #F43F5E;">${escaped}</div>`;
+  }
+  if (line.startsWith("@@")) {
+    return `<div style="color:#C4B5FD;font-weight:700;padding:2px 6px;">${escaped}</div>`;
+  }
+  return `<div style="color:#CBD5E1;padding:1px 6px;">${escaped}</div>`;
+}
+
+function streamLiveFileChanges(targetFile, diffText, proposedText, stageText) {
+  if (liveStreamTimer) {
+    clearInterval(liveStreamTimer);
+    liveStreamTimer = null;
+  }
+  highlightActiveTreeFile(targetFile);
+
+  const diagHeader = document.getElementById("diagHeader");
+  const diagBox = document.getElementById("diagBox");
+  if (diagHeader) diagHeader.textContent = `LIVE AI EDITOR: ${targetFile}`;
+  if (!diagBox) return;
+
+  const lines = (diffText && diffText !== "No textual differences" ? diffText : proposedText || "").split("\n");
+  diagBox.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+        <span class="tag-pill" style="background:#EBE4F7;color:#583996;">${escHtml(targetFile)}</span>
+        <span id="liveStreamBadge" class="status-badge status-warn">STREAMING AI EDITS...</span>
+      </div>
+      <div id="liveCodeStreamPre" style="background:#161224;border-radius:12px;padding:10px;font-family:ui-monospace,Menlo,monospace;font-size:11px;line-height:1.45;overflow-x:auto;max-height:185px;overflow-y:auto;"></div>
+    </div>
+  `;
+
+  const pre = document.getElementById("liveCodeStreamPre");
+  const badge = document.getElementById("liveStreamBadge");
+  let idx = 0;
+
+  const step = () => {
+    if (!pre) return;
+    const chunkEnd = Math.min(lines.length, idx + 2);
+    for (let i = idx; i < chunkEnd; i++) {
+      pre.insertAdjacentHTML("beforeend", formatDiffLineHtml(lines[i]));
+    }
+    pre.scrollTop = pre.scrollHeight;
+    idx = chunkEnd;
+    if (idx >= lines.length) {
+      clearInterval(liveStreamTimer);
+      liveStreamTimer = null;
+      if (badge) {
+        badge.textContent = stageText || "STAGED IN SHADOW · READY FOR APPROVAL";
+        badge.className = "status-badge status-ok";
+      }
+    }
+  };
+  step();
+  if (lines.length > 2) {
+    liveStreamTimer = setInterval(step, 40);
+  }
+}
+
 function renderFormattedCodePreview(title, content) {
   const diagHeader = document.getElementById("diagHeader");
   const diagBox = document.getElementById("diagBox");
@@ -445,12 +522,17 @@ function renderFixState(res) {
     clarifyBox.style.display = "none";
     diffBox.style.display = "block";
     const pa = res.pending_approval || {};
+    const targetFile = res.target_file || pa.target || "workspace_file";
+    const diffStr = pa.diff || res.staged?.diff || "Staged cleanly in Shadow overlay.";
     const testOk = pa.test_passed ? "TESTING PASSED" : "CHECK WARNINGS";
-    diffTitle.textContent = `SHADOW DIFF READY (${res.target_file || pa.target}) · ${testOk} · RISK: ${pa.risk_level || "MEDIUM"} (${pa.risk_score ?? "--"}/100)`;
-    diffPre.textContent = pa.diff || res.staged?.diff || "Staged cleanly in Shadow overlay.";
-    if (diagBox) {
-      diagBox.textContent = `CodingAgent fixed ${res.target_file || pa.target} inside CoW Shadow Overlay.\nReal folder untouched until approved below or via Live Camera (Thumbs Up)!`;
-    }
+    diffTitle.textContent = `SHADOW DIFF READY (${targetFile}) · ${testOk} · RISK: ${pa.risk_level || "MEDIUM"} (${pa.risk_score ?? "--"}/100)`;
+    diffPre.innerHTML = diffStr.split("\n").map(formatDiffLineHtml).join("");
+    streamLiveFileChanges(
+      targetFile,
+      diffStr,
+      res.proposed_content || "",
+      "SHADOW PATCH READY · APPROVE BELOW OR VIA CAMERA"
+    );
     return;
   }
 
@@ -475,7 +557,21 @@ async function handleRunAiFix() {
     if (diagBox) diagBox.textContent = "Enter a coding/fix prompt above first.";
     return;
   }
-  if (diagBox) diagBox.textContent = "Running CodingAgent + TestingAgent in Shadow Workspace...";
+  // Open matching file immediately in real time while AI inspects & patches
+  const candidateBtns = Array.from(document.querySelectorAll("#fileTreeList button"));
+  const normalizedGoal = goal.replace(/\\/g, "/");
+  const matchedBtn = candidateBtns.find((b) => {
+    const rel = b.textContent || "";
+    return (targetFile && rel === targetFile) || normalizedGoal.includes(rel) || normalizedGoal.includes(rel.split("/").pop());
+  });
+  if (matchedBtn) {
+    highlightActiveTreeFile(matchedBtn.textContent);
+    await previewWorkspaceFile(matchedBtn.textContent);
+    const diagHeader = document.getElementById("diagHeader");
+    if (diagHeader) diagHeader.textContent = `AI INSPECTING LIVE: ${matchedBtn.textContent}`;
+  } else if (diagBox) {
+    diagBox.innerHTML = `<div class="status-badge status-warn">AI INSPECTING WORKSPACE IN REAL TIME...</div>`;
+  }
   try {
     const res = await callNative("run_workspace_fix_prompt", {
       backendUrl,

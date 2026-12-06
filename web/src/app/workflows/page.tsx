@@ -329,6 +329,14 @@ export default function WorkflowsPage() {
       setActiveEdge({ from: 0, to, message: msg });
       setActiveAgentIdx(to);
       setVisitedNodes((prev) => Array.from(new Set([...prev, 0, to])));
+    } else if (innerEvent === "file.inspecting" && payload) {
+      setActiveEdge({ from: 0, to: 3, message: `Inspecting ${payload.file} (${payload.lines || 0} lines)` });
+      setActiveAgentIdx(3);
+      setVisitedNodes((prev) => Array.from(new Set([...prev, 0, 3])));
+    } else if (innerEvent === "file.patching" && payload) {
+      setActiveEdge({ from: 3, to: 4, message: `Live Patch Staged: ${payload.file}` });
+      setActiveAgentIdx(4);
+      setVisitedNodes((prev) => Array.from(new Set([...prev, 3, 4])));
     } else if (
       innerEvent === "approval.requested" ||
       innerEvent === "agent.clarification_requested" ||

@@ -322,6 +322,8 @@ class ChiefOfStaffOrchestrator:
                 ws = get_shadow_workspace(action_data.get("project_root") or state.project_root)
                 promoted_files = ws.promote_all_atomic(workflow_id=workflow_id)
                 state.artifacts["promoted_files"] = promoted_files
+                if isinstance(state.artifacts.get("live_editor"), dict):
+                    state.artifacts["live_editor"]["stage"] = "applied"
                 audit_ledger.append(
                     workflow_id,
                     "shadow.promoted_all",
@@ -976,6 +978,20 @@ class ChiefOfStaffOrchestrator:
             return {"error": str(exc)}
 
         original_text = read_res.get("content", "") if read_res.get("found") else f"# Created by HUNTR CodingAgent\n"
+        state.artifacts["live_editor"] = {
+            "file": chosen_file,
+            "stage": "inspecting",
+            "original_content": original_text[:12000],
+            "proposed_content": original_text[:12000],
+            "diff": "",
+        }
+        await event_bus.emit_event(
+            "file.inspecting",
+            workflow_id,
+            {"file": chosen_file, "stage": "inspecting", "lines": len(original_text.splitlines())},
+            agent_id="coding",
+        )
+
         fixed_text = self._repair_source_deterministically(
             chosen_file, original_text, state.goal, diagnostics, user_input=user_input
         )
@@ -983,6 +999,19 @@ class ChiefOfStaffOrchestrator:
         # Stage exclusively inside Shadow Workspace bound to real project_root
         ws = get_shadow_workspace(project_root)
         staged = ws.stage_file_write(chosen_file, fixed_text, workflow_id=workflow_id)
+        state.artifacts["live_editor"] = {
+            "file": chosen_file,
+            "stage": "patching",
+            "original_content": original_text[:12000],
+            "proposed_content": fixed_text[:12000],
+            "diff": staged.get("diff", ""),
+        }
+        await event_bus.emit_event(
+            "file.patching",
+            workflow_id,
+            {"file": chosen_file, "stage": "patching", "diff": staged.get("diff", "")[:4000]},
+            agent_id="coding",
+        )
         await event_bus.emit_event(
             "shadow.staged",
             workflow_id,
@@ -1047,6 +1076,8 @@ class ChiefOfStaffOrchestrator:
             "workflow_id": workflow_id,
             "project_root": project_root,
             "target_file": chosen_file,
+            "original_content": original_text[:12000],
+            "proposed_content": fixed_text[:12000],
             "staged": staged,
             "test_results": test_env.payload,
             "pending_approval": approval_package,
