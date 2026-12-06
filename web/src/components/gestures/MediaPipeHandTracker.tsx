@@ -3,10 +3,33 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Camera, Hand, ShieldAlert, CheckCircle2 } from "lucide-react";
 
-export type DetectedGesture = "NONE" | "THUMBS_UP" | "OPEN_PALM";
+export type DetectedGesture =
+  | "NONE"
+  | "THUMBS_UP"
+  | "OPEN_PALM"
+  | "POINT"
+  | "PINCH"
+  | "TWO_FINGER_SCROLL";
+
+export interface AirCursorState {
+  active: boolean;
+  /** Normalized 0..1 viewport coordinates */
+  x: number;
+  y: number;
+  pinching: boolean;
+  clicked: boolean;
+  dragging: boolean;
+  dragEnded: boolean;
+  dragCanceled: boolean;
+  scrollDeltaY: number;
+  swipe: "left" | "right" | null;
+  gesture: DetectedGesture;
+}
 
 interface MediaPipeHandTrackerProps {
   onGestureConfirmed: (gesture: "thumbs_up" | "open_palm") => void;
+  onAirCursorUpdate?: (cursor: AirCursorState) => void;
+  airCursorEnabled?: boolean;
   compact?: boolean;
 }
 
@@ -18,7 +41,10 @@ const HAND_CONNECTIONS: [number, number][] = [
   [13, 17], [17, 18], [18, 19], [19, 20], [0, 17],
 ];
 
-function classifyLandmarks(lm: { x: number; y: number; z: number }[]): DetectedGesture {
+function classifyLandmarks(
+  lm: { x: number; y: number; z: number }[],
+  airCursorEnabled: boolean
+): DetectedGesture {
   if (!lm || lm.length < 21) return "NONE";
 
   const thumbUp = lm[4].y < lm[3].y && lm[3].y < lm[2].y;
@@ -27,9 +53,26 @@ function classifyLandmarks(lm: { x: number; y: number; z: number }[]): DetectedG
   const ringExtended = lm[16].y < lm[14].y;
   const pinkyExtended = lm[20].y < lm[18].y;
 
-  // Open Palm: all 4 fingers extended
+  // Open Palm: all 4 fingers extended -> instant safety freeze/stop
   if (indexExtended && middleExtended && ringExtended && pinkyExtended) {
     return "OPEN_PALM";
+  }
+
+  // Pinch: thumb tip (4) + index tip (8) close together relative to palm size (0 -> 9)
+  if (airCursorEnabled) {
+    const palmSize = Math.max(0.05, Math.hypot(lm[9].x - lm[0].x, lm[9].y - lm[0].y));
+    const pinchDist = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+    if (pinchDist / palmSize < 0.42) {
+      return "PINCH";
+    }
+    // Two-Finger Scroll: index + middle extended, ring & pinky curled
+    if (indexExtended && middleExtended && !ringExtended && !pinkyExtended) {
+      return "TWO_FINGER_SCROLL";
+    }
+    // Safety Clutch: Point pose (only index extended, middle & ring curled)
+    if (indexExtended && !middleExtended && !ringExtended) {
+      return "POINT";
+    }
   }
 
   // Thumbs-Up: thumb pointing up while all 4 fingers curled
@@ -40,8 +83,16 @@ function classifyLandmarks(lm: { x: number; y: number; z: number }[]): DetectedG
   return "NONE";
 }
 
+function mapCameraCoord(raw: number): number {
+  const margin = 0.12;
+  const norm = (raw - margin) / (1 - margin * 2);
+  return Math.max(0, Math.min(1, norm));
+}
+
 export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
   onGestureConfirmed,
+  onAirCursorUpdate,
+  airCursorEnabled = true,
   compact = false,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -57,6 +108,44 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
   const dwellStartRef = useRef<number | null>(null);
   const lastGestureRef = useRef<DetectedGesture>("NONE");
   const triggeredRef = useRef<boolean>(false);
+
+  // Air-Cursor smoothing & Pinch-Click / Pinch-Drag refs
+  const smoothedCursorRef = useRef<{ x: number; y: number }>({ x: 0.5, y: 0.5 });
+  const pinchStartRef = useRef<number | null>(null);
+  const pinchOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const isDraggingRef = useRef<boolean>(false);
+  const lastClickAtRef = useRef<number>(0);
+  const lastScrollYRef = useRef<number | null>(null);
+  const swipeSamplesRef = useRef<Array<{ x: number; t: number }>>([]);
+  const lastSwipeAtRef = useRef<number>(0);
+  const airCursorEnabledRef = useRef<boolean>(airCursorEnabled);
+  const onAirCursorUpdateRef = useRef(onAirCursorUpdate);
+
+  useEffect(() => {
+    airCursorEnabledRef.current = airCursorEnabled;
+    if (!airCursorEnabled && onAirCursorUpdateRef.current) {
+      isDraggingRef.current = false;
+      pinchStartRef.current = null;
+      pinchOriginRef.current = null;
+      onAirCursorUpdateRef.current({
+        active: false,
+        x: smoothedCursorRef.current.x,
+        y: smoothedCursorRef.current.y,
+        pinching: false,
+        clicked: false,
+        dragging: false,
+        dragEnded: false,
+        dragCanceled: false,
+        scrollDeltaY: 0,
+        swipe: null,
+        gesture: "NONE",
+      });
+    }
+  }, [airCursorEnabled]);
+
+  useEffect(() => {
+    onAirCursorUpdateRef.current = onAirCursorUpdate;
+  }, [onAirCursorUpdate]);
 
   const startTracking = async () => {
     try {
@@ -125,10 +214,139 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
               ctx.fill();
             });
 
-            const detected = classifyLandmarks(lm);
+            const detected = classifyLandmarks(lm, airCursorEnabledRef.current);
             setGesture(detected);
 
-            if (detected !== "NONE") {
+            // Air-Cursor + Safety Clutch + Pinch-Click/Drag + 2-Finger Scroll + Air-Swipe
+            if (onAirCursorUpdateRef.current) {
+              const cursorCb = onAirCursorUpdateRef.current;
+              const now = performance.now();
+
+              // Detect horizontal air-swipe when not dragging
+              let detectedSwipe: "left" | "right" | null = null;
+              if (airCursorEnabledRef.current && !isDraggingRef.current && detected !== "THUMBS_UP") {
+                const mirroredX = 1 - lm[9].x;
+                swipeSamplesRef.current.push({ x: mirroredX, t: now });
+                swipeSamplesRef.current = swipeSamplesRef.current.filter((s) => now - s.t <= 400);
+                if (swipeSamplesRef.current.length >= 3 && now - lastSwipeAtRef.current >= 800) {
+                  const oldest = swipeSamplesRef.current[0];
+                  const dx = mirroredX - oldest.x;
+                  if (Math.abs(dx) >= 0.15) {
+                    detectedSwipe = dx > 0 ? "right" : "left";
+                    lastSwipeAtRef.current = now;
+                    swipeSamplesRef.current = [];
+                  }
+                }
+              } else {
+                swipeSamplesRef.current = [];
+              }
+
+              if (airCursorEnabledRef.current && detected === "TWO_FINGER_SCROLL") {
+                pinchStartRef.current = null;
+                pinchOriginRef.current = null;
+                isDraggingRef.current = false;
+                const curY = lm[8].y;
+                let scrollDeltaY = 0;
+                if (lastScrollYRef.current !== null) {
+                  const dy = curY - lastScrollYRef.current;
+                  if (Math.abs(dy) > 0.004) {
+                    scrollDeltaY = Math.round(dy * 1500);
+                  }
+                }
+                lastScrollYRef.current = curY;
+                cursorCb({
+                  active: false,
+                  x: smoothedCursorRef.current.x,
+                  y: smoothedCursorRef.current.y,
+                  pinching: false,
+                  clicked: false,
+                  dragging: false,
+                  dragEnded: false,
+                  dragCanceled: false,
+                  scrollDeltaY,
+                  swipe: detectedSwipe,
+                  gesture: detected,
+                });
+              } else if (airCursorEnabledRef.current && (detected === "POINT" || detected === "PINCH")) {
+                lastScrollYRef.current = null;
+                // Mirror X so moving hand right moves cursor right
+                const targetX = mapCameraCoord(1 - lm[8].x);
+                const targetY = mapCameraCoord(lm[8].y);
+                const alpha = detected === "PINCH" && !isDraggingRef.current ? 0.14 : 0.28;
+                smoothedCursorRef.current = {
+                  x: smoothedCursorRef.current.x + alpha * (targetX - smoothedCursorRef.current.x),
+                  y: smoothedCursorRef.current.y + alpha * (targetY - smoothedCursorRef.current.y),
+                };
+
+                let clicked = false;
+                let dragEnded = false;
+
+                if (detected === "PINCH") {
+                  if (pinchStartRef.current === null) {
+                    pinchStartRef.current = now;
+                    pinchOriginRef.current = { ...smoothedCursorRef.current };
+                    isDraggingRef.current = false;
+                  } else if (!isDraggingRef.current && pinchOriginRef.current) {
+                    const heldMs = now - pinchStartRef.current;
+                    const movedDist = Math.hypot(
+                      smoothedCursorRef.current.x - pinchOriginRef.current.x,
+                      smoothedCursorRef.current.y - pinchOriginRef.current.y
+                    );
+                    if (heldMs >= 220 || movedDist > 0.02) {
+                      isDraggingRef.current = true;
+                    }
+                  }
+                } else {
+                  // Released pinch back to POINT
+                  if (pinchStartRef.current !== null) {
+                    if (isDraggingRef.current) {
+                      dragEnded = true;
+                    } else if (now - lastClickAtRef.current >= 350) {
+                      clicked = true;
+                      lastClickAtRef.current = now;
+                    }
+                  }
+                  pinchStartRef.current = null;
+                  pinchOriginRef.current = null;
+                  isDraggingRef.current = false;
+                }
+
+                cursorCb({
+                  active: true,
+                  x: smoothedCursorRef.current.x,
+                  y: smoothedCursorRef.current.y,
+                  pinching: detected === "PINCH",
+                  clicked,
+                  dragging: isDraggingRef.current,
+                  dragEnded,
+                  dragCanceled: false,
+                  scrollDeltaY: 0,
+                  swipe: detectedSwipe,
+                  gesture: detected,
+                });
+              } else {
+                lastScrollYRef.current = null;
+                const wasDragging = isDraggingRef.current;
+                pinchStartRef.current = null;
+                pinchOriginRef.current = null;
+                isDraggingRef.current = false;
+                cursorCb({
+                  active: false,
+                  x: smoothedCursorRef.current.x,
+                  y: smoothedCursorRef.current.y,
+                  pinching: false,
+                  clicked: false,
+                  dragging: false,
+                  dragEnded: false,
+                  dragCanceled: wasDragging,
+                  scrollDeltaY: 0,
+                  swipe: detectedSwipe,
+                  gesture: detected,
+                });
+              }
+            }
+
+            if (detected === "THUMBS_UP" || detected === "OPEN_PALM") {
               if (lastGestureRef.current !== detected) {
                 lastGestureRef.current = detected;
                 dwellStartRef.current = performance.now();
@@ -144,7 +362,7 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
                 }
               }
             } else {
-              lastGestureRef.current = "NONE";
+              lastGestureRef.current = detected;
               dwellStartRef.current = null;
               triggeredRef.current = false;
               setDwellPct(0);
@@ -154,6 +372,27 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
             setDwellPct(0);
             lastGestureRef.current = "NONE";
             dwellStartRef.current = null;
+            const wasDragging = isDraggingRef.current;
+            pinchStartRef.current = null;
+            pinchOriginRef.current = null;
+            isDraggingRef.current = false;
+            lastScrollYRef.current = null;
+            swipeSamplesRef.current = [];
+            if (onAirCursorUpdateRef.current) {
+              onAirCursorUpdateRef.current({
+                active: false,
+                x: smoothedCursorRef.current.x,
+                y: smoothedCursorRef.current.y,
+                pinching: false,
+                clicked: false,
+                dragging: false,
+                dragEnded: false,
+                dragCanceled: wasDragging,
+                scrollDeltaY: 0,
+                swipe: null,
+                gesture: "NONE",
+              });
+            }
           }
         }
 
