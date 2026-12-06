@@ -1,0 +1,361 @@
+/* Exact Coucou Notch CSS (ported from coucou/windows/src/style.css) */
+:root {
+  color-scheme: dark;
+  --font: system-ui, "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  --ink: #f5f6f8;
+  --ink-2: #f1f2f4;
+  --dim: #9398a1;
+  --dim-2: #8e939c;
+  --dim-3: #6b7079;
+  --dim-4: #5f646d;
+  --card: #141518;
+  --card-flat: #0e0f11;
+  --tab-on: #1d1f23;
+  --hairline: rgba(255, 255, 255, 0.045);
+  --red: #f4505e;
+  --green: #22c55e;
+  --amber: #f5a524;
+  --cyan: #22d3ee;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  background: #000000;
+  overflow: hidden;
+  font-family: var(--font);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+#island {
+  width: 100%;
+  height: 100%;
+  background: #000000;
+  border-radius: 0 0 14px 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+#island.expanded {
+  border-radius: 0 0 22px 22px;
+  padding: 6px 10px 10px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Compact Pill Bar (240x34) */
+#compact-bar {
+  width: 100%;
+  height: 100%;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.compact-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+#mochi-mini {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+#compact-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: rgba(245, 246, 248, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dot-idle {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dim-3);
+}
+
+.dot-working {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3b9eff;
+  animation: pulse 1.2s infinite;
+}
+
+.dot-approval {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+  animation: pulse 0.8s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+/* Expanded Header (30px) */
+#expanded-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 4px;
+}
+
+#header {
+  height: 26px;
+  flex: 0 0 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tab {
+  height: 20px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 10px;
+  background: var(--tab-on);
+  color: var(--ink);
+  font-size: 10px;
+}
+
+.header-tag {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--dim-2);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-btn {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--dim);
+  font-size: 10px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--ink);
+}
+
+/* Coucou Inner Card */
+.card {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  overflow: hidden;
+}
+
+.card.amber {
+  background: radial-gradient(circle at 46px 50%, rgba(245, 165, 36, 0.15), transparent 52%), var(--card);
+  border-color: rgba(245, 165, 36, 0.22);
+}
+
+.card.cyan {
+  background: radial-gradient(circle at 46px 50%, rgba(34, 211, 238, 0.14), transparent 52%), var(--card);
+  border-color: rgba(34, 211, 238, 0.22);
+}
+
+.bot-stage {
+  width: 62px;
+  height: 62px;
+  flex: 0 0 62px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+#mochi-canvas {
+  width: 60px;
+  height: 60px;
+}
+
+.card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dim-3);
+  flex: 0 0 auto;
+}
+
+.who .name {
+  font: 600 12.5px var(--font);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.who .tool {
+  font: 400 11.5px var(--font);
+  color: var(--dim-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.who .count {
+  font: 600 10.5px var(--mono);
+  color: var(--amber);
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.code {
+  font: 500 11.5px var(--mono);
+  color: var(--ink-2);
+  background: var(--card-flat);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  border-radius: 8px;
+  padding: 5px 9px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Coucou Pill Buttons with Y / N Keycaps */
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.btn {
+  font: 500 12px var(--font);
+  padding: 6px 13px;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: transform 0.08s ease-out, background 0.12s ease-out, opacity 0.12s ease-out;
+}
+
+.btn:active {
+  transform: scale(0.94);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.btn.primary {
+  background: var(--ink);
+  color: #0b0c0e;
+  font-weight: 600;
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: #ffffff;
+}
+
+.btn.secondary {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--ink-2);
+}
+
+.btn.secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.btn .kbd {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 4px;
+  opacity: 0.55;
+}
+
+.btn.primary .kbd {
+  border: 1px solid rgba(0, 0, 0, 0.4);
+}
+
+.btn.secondary .kbd {
+  border: 1px solid rgba(255, 255, 255, 0.4);
+}
+
+.question-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.question-row input {
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--card-flat);
+  color: var(--ink);
+  font-size: 12px;
+  outline: none;
+}

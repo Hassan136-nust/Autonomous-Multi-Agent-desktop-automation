@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HUNTR Coucou</title>
+  <link rel="stylesheet" href="notch.css" />
+</head>
+<body>
+  <div id="island" class="compact">
+    <!-- Compact Pill (240x34) -->
+    <div id="compact-bar" title="Click to expand">
+      <div class="compact-left">
+        <canvas id="mochi-mini" width="56" height="56"></canvas>
+        <span id="compact-title">coucou</span>
+      </div>
+      <span id="sync-dot" class="dot-idle"></span>
+    </div>
+
+    <!-- Expanded Coucou Island (580x148) -->
+    <div id="expanded-body" class="hidden">
+      <div id="header">
+        <div class="tabs">
+          <span id="state-tab" class="tab on">●</span>
+          <span id="link-pill" class="header-tag">Web Sync</span>
+        </div>
+        <div class="header-actions">
+          <button id="mute-btn" class="icon-btn" title="Toggle Sounds">🔊</button>
+          <button id="open-console-btn" class="icon-btn" title="Open Console">↗</button>
+          <button id="collapse-btn" class="icon-btn" title="Fold">⌃</button>
+        </div>
+      </div>
+
+      <div id="view-card" class="card">
+        <div class="bot-stage" title="Mochi">
+          <canvas id="mochi-canvas" width="128" height="128"></canvas>
+        </div>
+
+        <div class="card-body">
+          <div class="who">
+            <span id="who-dot" class="dot"></span>
+            <span id="who-name" class="name">HUNTR Agent</span>
+            <span id="who-sub" class="tool">watching workspace</span>
+            <span id="risk-badge" class="count hidden"></span>
+          </div>
+
+          <div id="card-code" class="code">All agents idle — approvals from Web &amp; Desktop pop up here.</div>
+
+          <div id="approval-actions" class="actions hidden">
+            <button id="deny-btn" class="btn secondary">
+              <span>Deny</span>
+              <span class="kbd">N</span>
+            </button>
+            <button id="allow-btn" class="btn primary">
+              <span>Allow</span>
+              <span class="kbd">Y</span>
+            </button>
+          </div>
+
+          <div id="question-actions" class="question-row hidden">
+            <input id="question-input" type="text" placeholder="Reply to agent..." />
+            <button id="question-send-btn" class="btn primary">Send</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="notch.js"></script>
+</body>
+</html>
