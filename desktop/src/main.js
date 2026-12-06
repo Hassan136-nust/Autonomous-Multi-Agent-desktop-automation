@@ -97,14 +97,14 @@ function renderCompanionStatus(st) {
 
 async function refreshHealthAndStatus() {
   const backendInput = document.getElementById("inputBackendUrl");
-  const backendUrl = (backendInput?.value || "http://127.0.0.1:8000").replace(/\/+$/, "");
+  const backendUrl = (backendInput?.value || "http://127.0.0.1:8010").replace(/\/+$/, "");
   const badge = document.getElementById("backendStatusPill");
   let aw = null;
 
   try {
     const bridgeHealth = await callNative("check_backend_health", { backendUrl });
     if (bridgeHealth?.online) {
-      badge.textContent = "BACKEND ONLINE :8000";
+      badge.textContent = "BACKEND ONLINE :8010";
       badge.className = "status-badge status-ok";
       aw = bridgeHealth.active_workflow || null;
     }
@@ -112,7 +112,7 @@ async function refreshHealthAndStatus() {
     try {
       const res = await fetch(`${backendUrl}/api/v1/health`);
       if (res.ok) {
-        badge.textContent = "BACKEND ONLINE :8000";
+        badge.textContent = "BACKEND ONLINE :8010";
         badge.className = "status-badge status-ok";
       } else {
         badge.textContent = `BACKEND HTTP ${res.status}`;
@@ -152,7 +152,7 @@ async function refreshHealthAndStatus() {
 }
 
 async function runAutoPair() {
-  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8000").trim();
+  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8010").trim();
   try {
     const st = await callNative("request_and_auto_pair", {
       backendUrl,
@@ -166,7 +166,7 @@ async function runAutoPair() {
 }
 
 async function runLocalTask(operation, target) {
-  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8000").trim();
+  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8010").trim();
   const box = document.getElementById("localTaskBox");
   box.textContent = `Evaluating '${operation}' on '${target}' via Policy Gateway...`;
   try {
@@ -182,7 +182,7 @@ async function runLocalTask(operation, target) {
 }
 
 async function handleKillSwitch() {
-  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8000").trim();
+  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8010").trim();
   switchDesktopRoute("hud");
   const box = document.getElementById("localTaskBox");
   try {
@@ -423,7 +423,7 @@ async function previewWorkspaceFile(rel) {
 }
 
 async function handlePickFolder() {
-  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8000").trim();
+  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8010").trim();
   const diagBox = document.getElementById("diagBox");
   try {
     const res = await callNative("pick_and_open_project", { backendUrl });
@@ -444,7 +444,7 @@ async function handlePickFolder() {
 }
 
 async function handleLoadPath() {
-  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8000").trim();
+  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8010").trim();
   const folderPath = (document.getElementById("inputFolderPath")?.value || "").trim();
   const diagBox = document.getElementById("diagBox");
   if (!folderPath) return;
@@ -460,7 +460,7 @@ async function handleLoadPath() {
 }
 
 async function handleScanErrors(runCompilers) {
-  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8000").trim();
+  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8010").trim();
   const diagHeader = document.getElementById("diagHeader");
   const diagBox = document.getElementById("diagBox");
   if (diagHeader) diagHeader.textContent = runCompilers ? "SCANNING AST + PYTEST / TSC..." : "SCANNING CODE ERRORS...";
@@ -548,7 +548,7 @@ function renderFixState(res) {
 }
 
 async function handleRunAiFix() {
-  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8000").trim();
+  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8010").trim();
   const goal = (document.getElementById("inputFixPrompt")?.value || "").trim();
   const targetFile = (document.getElementById("inputTargetFile")?.value || "").trim();
   const requireClarification = Boolean(document.getElementById("chkClarifyFirst")?.checked);
@@ -587,7 +587,7 @@ async function handleRunAiFix() {
 }
 
 async function handleSendClarify() {
-  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8000").trim();
+  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8010").trim();
   const answer = (document.getElementById("inputClarifyAnswer")?.value || "").trim();
   if (!activeFixWorkflowId || !answer) return;
   try {
@@ -604,7 +604,7 @@ async function handleSendClarify() {
 }
 
 async function handleDiffDecision(decision) {
-  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8000").trim();
+  const backendUrl = (document.getElementById("inputBackendUrl")?.value || "http://127.0.0.1:8010").trim();
   const diagBox = document.getElementById("diagBox");
   if (!activeFixWorkflowId) return;
   try {

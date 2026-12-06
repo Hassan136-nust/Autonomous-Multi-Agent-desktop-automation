@@ -86,7 +86,7 @@ class CompanionBridge:
 
     def __init__(
         self,
-        backend_url: str = "http://127.0.0.1:8000",
+        backend_url: str = "http://127.0.0.1:8010",
         web_url: str = "http://127.0.0.1:3000",
         workspace_root: Path = REPO_ROOT,
     ) -> None:
@@ -101,11 +101,41 @@ class CompanionBridge:
         self.paired: bool = False
         self.active_project: Optional[Dict[str, Any]] = None
         self._window = None
+        self._notch_window = None
         self._hud_url: str = ""
 
     def attach_window(self, window: Any, hud_url: str) -> None:
         self._window = window
         self._hud_url = hud_url
+
+    def attach_notch_window(self, notch_window: Any) -> None:
+        self._notch_window = notch_window
+
+    def _get_screen_width(self) -> int:
+        try:
+            import webview
+            if getattr(webview, "screens", None):
+                return int(webview.screens[0].width) or 1920
+        except Exception:
+            pass
+        try:
+            if platform.system().lower() == "windows":
+                import ctypes
+                return int(ctypes.windll.user32.GetSystemMetrics(0)) or 1920
+        except Exception:
+            pass
+        return 1920
+
+    def resize_notch(self, args: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        expanded = bool((args or {}).get("expanded", False))
+        w = 580 if expanded else 240
+        h = 148 if expanded else 34
+        screen_w = self._get_screen_width()
+        x = max(0, (screen_w - w) // 2)
+        if self._notch_window is not None:
+            self._notch_window.resize(w, h)
+            self._notch_window.move(x, 0)
+        return {"expanded": expanded, "x": x, "y": 0, "width": w, "height": h}
 
     def get_companion_status(self, _args: Any = None) -> Dict[str, Any]:
         return {
@@ -361,6 +391,28 @@ class CompanionBridge:
         self._window.show()
         return True
 
+    def os_cursor_action(self, args: Dict[str, Any]) -> Any:
+        """Phase 5: Forward Air-Mouse move/click/drag/release commands to backend OS cursor controller."""
+        backend_url = str(args.get("backendUrl") or self.backend_url).rstrip("/")
+        if "toggle" in args:
+            return _http_json(
+                "POST",
+                f"{backend_url}/api/v1/gestures/os-cursor/toggle",
+                {"enabled": bool(args["toggle"])},
+                timeout=3.0,
+            )
+        return _http_json(
+            "POST",
+            f"{backend_url}/api/v1/gestures/os-cursor",
+            {
+                "x": float(args.get("x", 0.5)),
+                "y": float(args.get("y", 0.5)),
+                "action": str(args.get("action") or "move"),
+                "scroll_delta_y": int(args.get("scroll_delta_y", 0)),
+            },
+            timeout=2.0,
+        )
+
 
 def _start_static_hud_server() -> tuple[socketserver.TCPServer, str]:
     class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -405,6 +457,11 @@ def _start_system_tray(bridge: CompanionBridge, window: Any) -> None:
 
     def quit_app(icon, _item):
         icon.stop()
+        if bridge._notch_window is not None:
+            try:
+                bridge._notch_window.destroy()
+            except Exception:
+                pass
         window.destroy()
 
     menu = pystray.Menu(
@@ -438,8 +495,26 @@ def launch_desktop_app() -> None:
     )
     bridge.attach_window(window, hud_url)
 
+    screen_w = bridge._get_screen_width()
+    notch_url = hud_url.rsplit("/", 1)[0] + "/notch.html"
+    notch_window = webview.create_window(
+        title="HUNTR Coucou Notch",
+        url=notch_url,
+        js_api=bridge,
+        width=240,
+        height=34,
+        x=max(0, (screen_w - 240) // 2),
+        y=0,
+        frameless=True,
+        on_top=True,
+        resizable=False,
+        background_color="#000000",
+    )
+    bridge.attach_notch_window(notch_window)
+
     def on_started():
         _start_system_tray(bridge, window)
+        bridge.resize_notch({"expanded": False})
 
     try:
         webview.start(on_started, gui="edgechromium")
