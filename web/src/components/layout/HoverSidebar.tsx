@@ -12,11 +12,13 @@ import {
   FileCheck2,
   Settings,
   Home,
+  Mail,
 } from "lucide-react";
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Executive Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { id: "workflows", label: "Agent Workflows", href: "/workflows", icon: Workflow, badge: "LIVE" },
+  { id: "email-triage", label: "Daily Email Triage", href: "/email-triage", icon: Mail, badge: "AUTO" },
   { id: "universe", label: "3D Agent Universe", href: "/universe", icon: Box, badge: "3D" },
   { id: "approvals", label: "Gesture & Risk Gate", href: "/approvals", icon: ShieldAlert, badge: "HITL" },
   { id: "audit", label: "SHA-256 Audit Ledger", href: "/audit", icon: FileCheck2 },
