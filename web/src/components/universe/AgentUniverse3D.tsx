@@ -613,9 +613,83 @@ export const AgentUniverse3D: React.FC<AgentUniverse3DProps> = ({
     };
     animate();
 
+    // Phase 4: Camera Spatial Control (Raycast Inspect, Pinch-Orbit & 2-Finger Zoom)
+    const onSpatialRaycast = (ev: Event) => {
+      const { clientX, clientY, select } = (ev as CustomEvent).detail || {};
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (
+        typeof clientX !== "number" ||
+        typeof clientY !== "number" ||
+        clientX < rect.left ||
+        clientX > rect.right ||
+        clientY < rect.top ||
+        clientY > rect.bottom
+      ) {
+        return;
+      }
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const blastHits = blastGroup.visible
+        ? raycaster.intersectObjects(blastGroup.children, true)
+        : [];
+      const blastNodeHit = blastHits.find((h) => h.object.userData?.blastNode);
+      if (blastNodeHit && onSelectBlastNode && select) {
+        onSelectBlastNode(blastNodeHit.object.userData.blastNode);
+        return;
+      }
+
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length > 0 && select) {
+        const idx = hits[0].object.userData?.agentIdx;
+        if (typeof idx === "number") {
+          onSelectAgent(idx);
+          if (onSelectBlastNode) onSelectBlastNode(null);
+          const target = new THREE.Vector3(...UNIVERSE_AGENTS[idx].position);
+          cameraTargetRef.current = {
+            pos: target.clone().add(new THREE.Vector3(0, 1.4, 5.2)),
+            lookAt: target,
+          };
+        }
+      }
+    };
+
+    const onSpatialOrbit = (ev: Event) => {
+      const { dx, dy } = (ev as CustomEvent).detail || {};
+      if (typeof dx !== "number" || typeof dy !== "number") return;
+      cameraTargetRef.current = null;
+      const offset = camera.position.clone().sub(controls.target);
+      const spherical = new THREE.Spherical().setFromVector3(offset);
+      spherical.theta -= dx * 4.2;
+      spherical.phi = Math.max(0.25, Math.min(Math.PI - 0.25, spherical.phi - dy * 2.8));
+      offset.setFromSpherical(spherical);
+      camera.position.copy(controls.target).add(offset);
+      controls.update();
+    };
+
+    const onSpatialZoom = (ev: Event) => {
+      const { deltaY } = (ev as CustomEvent).detail || {};
+      if (typeof deltaY !== "number") return;
+      cameraTargetRef.current = null;
+      const offset = camera.position.clone().sub(controls.target);
+      const factor = deltaY > 0 ? 1.06 : 0.94;
+      const newLen = Math.max(5.5, Math.min(38, offset.length() * factor));
+      offset.setLength(newLen);
+      camera.position.copy(controls.target).add(offset);
+      controls.update();
+    };
+
+    window.addEventListener("huntr:universe-raycast", onSpatialRaycast);
+    window.addEventListener("huntr:universe-orbit", onSpatialOrbit);
+    window.addEventListener("huntr:universe-zoom", onSpatialZoom);
+
     return () => {
       cancelAnimationFrame(animId);
       window.removeEventListener("resize", handleResize);
+      window.removeEventListener("huntr:universe-raycast", onSpatialRaycast);
+      window.removeEventListener("huntr:universe-orbit", onSpatialOrbit);
+      window.removeEventListener("huntr:universe-zoom", onSpatialZoom);
       renderer.domElement.removeEventListener("click", handleClick);
       renderer.domElement.removeEventListener("dblclick", handleDblClick);
       controls.dispose();

@@ -270,6 +270,26 @@ export default function WorkflowsPage() {
     }
   }, [workflow?.workflow_id, workflow?.plan_dag]);
 
+  // Phase 2: Spatial drag-and-drop reordering for Execution DAG steps
+  useEffect(() => {
+    const onSpatialReorder = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail || {};
+      if (detail.itemType !== "dag_step") return;
+      setWorkflow((prev: any) => {
+        if (!prev?.plan_dag) return prev;
+        const list = [...prev.plan_dag];
+        const fromIdx = list.findIndex((s: any, idx: number) => String(s.step_number || s.step || idx) === detail.sourceId);
+        const toIdx = list.findIndex((s: any, idx: number) => String(s.step_number || s.step || idx) === detail.targetId);
+        if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
+        const [moved] = list.splice(fromIdx, 1);
+        list.splice(toIdx, 0, moved);
+        return { ...prev, plan_dag: list };
+      });
+    };
+    window.addEventListener("huntr:spatial-reorder", onSpatialReorder);
+    return () => window.removeEventListener("huntr:spatial-reorder", onSpatialReorder);
+  }, []);
+
   // Sync active workflow state from Desktop Companion / global Socket.IO events
   useEffect(() => {
     const syncActive = async () => {
@@ -1345,6 +1365,10 @@ export default function WorkflowsPage() {
                     return (
                       <div
                         key={step.step_number || step.step || i}
+                        data-spatial-draggable="true"
+                        data-spatial-id={String(step.step_number || step.step || i)}
+                        data-spatial-type="dag_step"
+                        data-spatial-label={`Step ${step.step_number || step.step || i + 1}: ${step.assigned_agent}`}
                         className={`p-4 rounded-2xl border transition-all ${
                           isCompleted
                             ? "bg-emerald-50/70 border-emerald-200"
