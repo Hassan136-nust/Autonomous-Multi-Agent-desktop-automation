@@ -4,6 +4,11 @@ Shadow Workspace Manager: Copy-on-Write (CoW) Overlay & Atomic Rollbacks
 Human-Governed Autonomous Multi-Agent Desktop Automation Platform & AI Chief of Staff
 """
 
+import hashlib
+import json
+import tempfile
+from pathlib import Path
+from app.execution.filesystem import FilesystemService
 import os
 import shutil
 import difflib
@@ -23,7 +28,9 @@ class ShadowWorkspace:
         if not workflow_id or workflow_id == "global":
             os.makedirs(self.shadow_dir, exist_ok=True)
             return self.shadow_dir
-        safe_wid = self._safe_rel_path(workflow_id).replace("/", "_")
+        if not workflow_id.isascii() or not all(c.isalnum() or c in "-_" for c in workflow_id):
+            raise ValueError("Invalid workflow identifier")
+        safe_wid = workflow_id
         scoped = os.path.abspath(os.path.join(self.shadow_dir, "_workflows", safe_wid))
         os.makedirs(scoped, exist_ok=True)
         return scoped
@@ -39,19 +46,15 @@ class ShadowWorkspace:
         Computes a unified diff against the live version.
         """
         clean_rel = self._safe_rel_path(relative_path)
-        live_path = os.path.join(self.base_dir, clean_rel)
         target_shadow_root = self.get_shadow_dir(workflow_id)
-        shadow_path = os.path.join(target_shadow_root, clean_rel)
-
+        shadow_path = FilesystemService.resolve_safe_path(target_shadow_root, clean_rel)
+        FilesystemService.resolve_safe_path(self.base_dir, clean_rel)
         os.makedirs(os.path.dirname(shadow_path), exist_ok=True)
-
-        original_content = ""
-        if os.path.exists(live_path):
-            with open(live_path, "r", encoding="utf-8", errors="ignore") as f:
-                original_content = f.read()
-
         with open(shadow_path, "w", encoding="utf-8") as f:
             f.write(new_content)
+        _, _, content, original, revision = self._review_snapshot(clean_rel, workflow_id)
+        original_content = (original or b"").decode("utf-8", errors="replace")
+        new_content = content.decode("utf-8", errors="replace")
 
         diff_lines = list(difflib.unified_diff(
             original_content.splitlines(keepends=True),
@@ -66,8 +69,46 @@ class ShadowWorkspace:
             "workflow_id": workflow_id or "global",
             "status": "staged_in_shadow",
             "diff": diff_str,
-            "is_new_file": not os.path.exists(live_path),
+            "revision": revision,
+            "is_new_file": original is None,
         }
+
+    def _review_snapshot(self, relative_path, workflow_id):
+        rel = self._safe_rel_path(relative_path)
+        live = Path(FilesystemService.resolve_safe_path(self.base_dir, rel))
+        staged = Path(FilesystemService.resolve_safe_path(self.get_shadow_dir(workflow_id), rel))
+        content = staged.read_bytes()
+        original = live.read_bytes() if live.exists() else None
+        fields = [self.base_dir, workflow_id, rel, hashlib.sha256(content).hexdigest(),
+                  hashlib.sha256(original).hexdigest() if original is not None else None]
+        revision = hashlib.sha256(json.dumps(fields).encode()).hexdigest()
+        return live, staged, content, original, revision
+
+    def promote_reviewed(self, relative_path, workflow_id, expected_revision):
+        live, staged, content, original, revision = self._review_snapshot(relative_path, workflow_id)
+        if revision != expected_revision:
+            raise ValueError("The file changed. Review the current diff before approving.")
+        if original is not None:
+            backup = Path(FilesystemService.resolve_safe_path(self.backup_dir, relative_path))
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            backup.write_bytes(original)
+        live.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=live.parent, delete=False) as tmp:
+            temp_path = Path(tmp.name)
+            try:
+                tmp.write(content)
+            except BaseException:
+                tmp.close()
+                temp_path.unlink(missing_ok=True)
+                raise
+        try:
+            if live.exists():
+                shutil.copymode(live, temp_path)
+            os.replace(temp_path, live)
+        finally:
+            temp_path.unlink(missing_ok=True)
+        if staged.exists() and staged.read_bytes() == content:
+            staged.unlink()
 
     def promote_to_live(
         self,
@@ -120,6 +161,8 @@ class ShadowWorkspace:
 
     def _safe_rel_path(self, relative_path: str) -> str:
         clean = os.path.normpath(relative_path).lstrip("\\/")
+        if {".shadow_overlay", ".shadow_backups", "_workflows"} & set(clean.lower().replace(chr(92), "/").split("/")):
+            raise ValueError("Reserved workspace path")
         if clean.startswith("..") or os.path.isabs(clean):
             raise ValueError(f"Unsafe path traversal blocked: {relative_path}")
         return clean
@@ -137,12 +180,9 @@ class ShadowWorkspace:
                 shadow_path = os.path.join(root, fname)
                 rel = os.path.relpath(shadow_path, root_dir).replace("\\", "/")
                 live_path = os.path.join(self.base_dir, rel)
-                with open(shadow_path, "r", encoding="utf-8", errors="ignore") as f:
-                    new_content = f.read()
-                old_content = ""
-                if os.path.exists(live_path):
-                    with open(live_path, "r", encoding="utf-8", errors="ignore") as f:
-                        old_content = f.read()
+                _, _, content, original, revision = self._review_snapshot(rel, workflow_id)
+                new_content = content.decode("utf-8", errors="replace")
+                old_content = (original or b"").decode("utf-8", errors="replace")
                 diff_lines = list(difflib.unified_diff(
                     old_content.splitlines(keepends=True),
                     new_content.splitlines(keepends=True),
@@ -154,7 +194,8 @@ class ShadowWorkspace:
                     "workflow_id": workflow_id or "global",
                     "status": "staged_in_shadow",
                     "diff": "".join(diff_lines) if diff_lines else "No textual differences",
-                    "is_new_file": not os.path.exists(live_path),
+                    "is_new_file": original is None,
+                    "revision": revision,
                 })
         return staged
 
