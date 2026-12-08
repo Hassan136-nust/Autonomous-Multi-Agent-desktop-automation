@@ -11,12 +11,10 @@ from typing import Dict, Any, List
 
 class CommandSafetyParser:
     # Whitelisted safe read-only or test binaries & commands
-    SAFE_BINARIES = {"pytest", "git", "echo", "dir", "ls", "pwd"}
+    SAFE_BINARIES = {"echo", "pwd"}
     SAFE_COMMANDS = {
-        "git status", "git log", "git diff", "git branch",
-        "ls", "dir", "echo", "pwd", "cd",
-        "pytest", "npm test", "cargo test", "python -m unittest",
-        "node --version", "python --version", "git --version"
+        "git status", "git log", "git diff", "ls", "ls -la", "dir", "pwd",
+        "node --version", "python --version", "git --version",
     }
 
     # Commands requiring human review before running
@@ -70,7 +68,7 @@ class CommandSafetyParser:
         args = tokens[1:] if len(tokens) > 1 else []
 
         # 3. Check for unauthorized subshell or chained executions
-        has_chaining = any(op in cleaned for op in ["&&", "||", ";", "|", "`", "$("])
+        has_chaining = any(op in cleaned for op in ["&", ";", "|", "`", "$("])
 
         # 4. Check for privilege escalation
         if binary in ("sudo", "su", "runas"):
@@ -82,9 +80,19 @@ class CommandSafetyParser:
                 "is_dangerous": True
             }
 
+        # Shell syntax can turn an otherwise safe binary into a different action.
+        # Check it before the safe-binary allow-list.
+        if has_chaining or any(ch in cleaned for ch in [">", "<", "\n", "\r"]):
+            return {
+                "level": "REVIEW",
+                "binary": binary,
+                "args": args,
+                "reason": "Shell chaining, redirection, or multiline execution requires review",
+                "is_dangerous": False,
+            }
+
         # 5. Evaluate against safe list
-        cmd_prefix = " ".join([binary] + args[:1]).lower()
-        if binary in cls.SAFE_BINARIES or cleaned.lower() in cls.SAFE_COMMANDS or cmd_prefix in cls.SAFE_COMMANDS:
+        if binary in cls.SAFE_BINARIES or cleaned.lower() in cls.SAFE_COMMANDS:
             return {
                 "level": "SAFE",
                 "binary": binary,

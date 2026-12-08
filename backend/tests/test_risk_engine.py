@@ -27,14 +27,21 @@ def test_action_classification():
     assert res3["operation"] == OperationType.FORM_SUBMIT.value
     assert res3["is_sensitive"] is True
 
+    shell = ActionClassifier.classify("shell_exec", "echo hello")
+    assert shell["operation"] == OperationType.SHELL_EXEC.value
+
 
 def test_command_ast_safety_parser():
     # Whitelisted safe commands
     safe1 = CommandSafetyParser.analyze("git status")
     assert safe1["level"] == "SAFE"
 
-    safe2 = CommandSafetyParser.analyze("pytest tests/")
-    assert safe2["level"] == "SAFE"
+    assert CommandSafetyParser.analyze("pytest tests/")["level"] == "REVIEW"
+    assert CommandSafetyParser.analyze("git branch -D main")["level"] == "REVIEW"
+    assert CommandSafetyParser.analyze("git -c alias.status=!whoami status")["level"] == "REVIEW"
+
+    assert CommandSafetyParser.analyze("echo safe && echo second")["level"] == "REVIEW"
+    assert CommandSafetyParser.analyze("echo unsafe > output.txt")["level"] == "REVIEW"
 
     # Destructive blocked commands
     blocked1 = CommandSafetyParser.analyze("rm -rf /")

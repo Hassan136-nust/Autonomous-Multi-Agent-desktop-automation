@@ -11,6 +11,7 @@ from typing import List, Dict, Any
 from langchain_core.tools import tool
 
 from app.risk_engine.ast_parser import CommandSafetyParser
+from app.risk_engine.policy import PolicyGateway
 from app.agents.rag import rag_engine
 from app.agents.research import ResearchAgent
 from app.execution.shadow_ws import shadow_workspace
@@ -53,6 +54,27 @@ async def run_sandboxed_command_tool(command: str) -> Dict[str, Any]:
             "stderr": f"Refused by AST Safety Gate ({level}): {analysis.get('reason', '')}",
         }
 
+    verdict = PolicyGateway.evaluate_and_enforce(
+        operation="shell_exec",
+        target_resource=command,
+        context={"in_shadow_workspace": False},
+    )
+    # This tool runs against a live sandbox directory, not a copy-on-write overlay.
+    # A SHADOW_ALLOWED verdict is therefore insufficient to execute it.
+    if verdict["decision"] != "AUTO_ALLOWED":
+        audit_ledger.append(
+            "agent-tools", "terminal.policy_denied", "risk_shield",
+            {"command": command, "decision": verdict["decision"], "risk_score": verdict["risk_score"]},
+        )
+        return {
+            "executed": False,
+            "status": "requires_human_approval" if verdict["requires_approval"] else "requires_shadow_execution",
+            "decision": verdict["decision"],
+            "risk_score": verdict["risk_score"],
+            "stdout": "",
+            "stderr": "Policy did not authorize execution in the live sandbox directory.",
+        }
+
     res = await SafeTerminalRunner.run_command(
         command=command,
         cwd=shadow_workspace.base_dir,
@@ -81,8 +103,11 @@ async def run_docker_sandbox_tool(command: str, image: str = "python:3.12-slim")
     after AST screening for destructive host commands.
     """
     analysis = CommandSafetyParser.analyze(command)
-    if analysis.get("level") == "BLOCKED":
-        return {"status": "blocked_by_ast", "reason": analysis.get("reason", "")}
+    if analysis.get("level") != "SAFE":
+        return {"status": "blocked_by_ast" if analysis.get("level") == "BLOCKED" else "requires_human_approval", "reason": analysis.get("reason", "")}
+    verdict = PolicyGateway.evaluate_and_enforce(operation="shell_exec", target_resource=command)
+    if verdict["decision"] not in ("AUTO_ALLOWED", "SHADOW_ALLOWED"):
+        return {"status": "requires_human_approval" if verdict["requires_approval"] else "blocked_by_policy", "decision": verdict["decision"]}
     return await RootlessDockerSandbox.run_isolated(image=image, command=command, timeout_sec=15)
 
 

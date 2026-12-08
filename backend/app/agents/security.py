@@ -33,7 +33,7 @@ class SecurityAgent:
     @classmethod
     def generate_canary_token(cls) -> str:
         """Generates a cryptographic canary token to detect system prompt exfiltration."""
-        return f"HUNTR_CANARY_{secrets.token_hex(8)}"
+        return f"ORRERY_CANARY_{secrets.token_hex(8)}"
 
     @classmethod
     def verify_canary_leak(cls, output_text: str, canary_token: str) -> bool:

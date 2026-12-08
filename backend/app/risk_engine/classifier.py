@@ -78,7 +78,7 @@ class ActionClassifier:
             op_type = OperationType.DELETE
         elif norm_op in ("write", "create", "modify", "patch", "edit"):
             op_type = OperationType.WRITE
-        elif norm_op in ("exec", "execute", "run", "bash", "cmd", "shell"):
+        elif norm_op in ("exec", "execute", "run", "bash", "cmd", "shell", "shell_exec"):
             op_type = OperationType.SHELL_EXEC
         elif norm_op in ("submit", "form_submit", "erp_entry"):
             op_type = OperationType.FORM_SUBMIT

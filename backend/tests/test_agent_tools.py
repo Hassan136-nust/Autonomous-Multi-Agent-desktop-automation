@@ -56,12 +56,15 @@ def test_shadow_rejects_path_traversal():
 
 
 @pytest.mark.asyncio
-async def test_sandboxed_command_blocks_destructive_and_runs_safe():
+async def test_sandboxed_command_blocks_destructive_and_gates_safe_command():
     blocked = await run_sandboxed_command_tool.ainvoke({"command": "rm -rf /"})
     assert blocked["executed"] is False
     assert blocked["status"] == "blocked_by_ast"
 
     safe = await run_sandboxed_command_tool.ainvoke({"command": "echo huntr_sandbox_ok"})
-    assert safe["executed"] is True
-    assert safe["status"] == "success"
-    assert "huntr_sandbox_ok" in safe["stdout"]
+    assert safe["executed"] is False
+    assert safe["status"] == "requires_shadow_execution"
+
+    chained = await run_sandboxed_command_tool.ainvoke({"command": "echo ok && echo second"})
+    assert chained["executed"] is False
+    assert chained["status"] == "requires_human_approval"
