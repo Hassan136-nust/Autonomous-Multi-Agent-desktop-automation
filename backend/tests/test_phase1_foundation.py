@@ -8,6 +8,7 @@ Phase 1 Foundation Integration Tests:
 
 from fastapi.testclient import TestClient
 from app.main import app
+from tests.operator_session import register_operator
 from app.agents.orchestrator import chief_of_staff
 
 client = TestClient(app)
@@ -15,6 +16,7 @@ client = TestClient(app)
 
 def test_projects_registry_crud_and_validation():
     with TestClient(app) as c:
+        register_operator(c)
         listed = c.get("/api/v1/projects")
         assert listed.status_code == 200
         assert listed.json()["total"] >= 1
@@ -43,6 +45,7 @@ def test_projects_registry_crud_and_validation():
 
 def test_workflow_restart_hydration_and_audit_filter():
     with TestClient(app) as c:
+        register_operator(c)
         wf = c.post(
             "/api/v1/workflows",
             json={"mode": "it_admin", "goal": "Phase 1 persistent restart recovery check"},

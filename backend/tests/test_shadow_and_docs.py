@@ -9,40 +9,41 @@ from app.main import app
 client = TestClient(app)
 
 
-def test_shadow_stage_diff_promote_and_discard():
-    # 1. Path traversal must be blocked
-    bad = client.post("/api/v1/shadow/stage", json={
-        "relative_path": "../../etc/passwd",
-        "new_content": "hacked",
-    })
-    assert bad.status_code == 400
-
-    # 2. Stage valid file
-    staged = client.post("/api/v1/shadow/stage", json={
-        "relative_path": "demo_report.md",
-        "new_content": "# Executive Summary\nAll checks passed.\n",
-    })
-    assert staged.status_code == 200
-    assert staged.json()["status"] == "staged_in_shadow"
-
-    # 3. List diffs
-    diffs = client.get("/api/v1/shadow/diffs")
-    assert diffs.status_code == 200
-    assert any(f["relative_path"] == "demo_report.md" for f in diffs.json()["staged_files"])
-
-    # 4. Promote to live
-    promoted = client.post("/api/v1/shadow/promote", json={"relative_path": "demo_report.md"})
-    assert promoted.status_code == 200
-    assert promoted.json()["status"] == "promoted"
-
-    # 5. Stage and discard (rollback)
-    client.post("/api/v1/shadow/stage", json={
-        "relative_path": "rollback_test.txt",
-        "new_content": "temporary",
-    })
-    discarded = client.post("/api/v1/shadow/discard", json={"relative_path": "rollback_test.txt"})
-    assert discarded.status_code == 200
-    assert discarded.json()["status"] == "discarded"
+def test_reviewed_promotion_requires_owned_project_and_current_revision(tmp_path):
+    from uuid import uuid4
+    endpoint = "/api/v1/shadow"
+    with TestClient(app) as owner:
+        other = TestClient(app)
+        assert owner.post(f"{endpoint}/promote", json={}).status_code == 401
+        for actor in (owner, other):
+            response = actor.post("/api/v1/auth/register", json={
+                "email": f"{uuid4().hex}@orrery.ai", "password": "ExampleOnly123!",
+            })
+            assert response.status_code == 200
+        project = owner.post("/api/v1/projects", json={"name": "Review", "root_path": str(tmp_path)})
+        assert project.status_code == 200
+        pid = project.json()["id"]
+        workflow = owner.post("/api/v1/workflows", json={"project_id": pid, "goal": "Review changes"}).json()
+        route = "/api/v1/workflows/" + workflow["workflow_id"]
+        assert other.post(route + "/job-grant").status_code == 404
+        grant = owner.post(route + "/job-grant").json()["grant"]
+        assert other.post(route + "/stop", headers={"X-Orrery-Job": grant}).status_code == 403
+        assert other.get(route).status_code == 404
+        assert owner.get("/api/v1/workflows/active").json()["active_workflow"]["workflow_id"] == workflow["workflow_id"]
+        scope = {"project_id": pid, "relative_path": "report.txt"}
+        assert other.get(f"{endpoint}/diffs", params={"project_id": pid}).status_code == 404
+        assert owner.post(f"{endpoint}/stage", json={**scope, "root_path": str(tmp_path), "new_content": "x"}).status_code == 400
+        assert owner.post(f"{endpoint}/stage", json={**scope, "project_id": "missing", "new_content": "x"}).status_code == 404
+        assert owner.post(f"{endpoint}/stage", json={**scope, "new_content": "first"}).status_code == 200
+        first = owner.get(f"{endpoint}/diffs", params={"project_id": pid}).json()["staged_files"][0]["revision"]
+        assert owner.post(f"{endpoint}/stage", json={**scope, "new_content": "revised"}).status_code == 200
+        assert owner.post(f"{endpoint}/promote", json={**scope, "revision": first}).status_code == 409
+        assert not (tmp_path / "report.txt").exists()
+        revision = owner.get(f"{endpoint}/diffs", params={"project_id": pid}).json()["staged_files"][0]["revision"]
+        assert other.post(f"{endpoint}/promote", json={**scope, "revision": revision}).status_code == 404
+        assert owner.post(f"{endpoint}/promote", json={**scope, "revision": revision}).status_code == 200
+        assert (tmp_path / "report.txt").read_text() == "revised"
+        assert owner.post(f"{endpoint}/promote", json={**scope, "revision": revision}).status_code == 404
 
 
 def test_document_ingest_shield_and_rag_query():

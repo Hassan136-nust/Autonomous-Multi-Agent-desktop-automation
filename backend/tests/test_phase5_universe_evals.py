@@ -9,6 +9,7 @@ Phase 5 Interactive 3D Universe, Replay Theater & Experimental Evals Tests (PDF 
 
 from fastapi.testclient import TestClient
 from app.main import app
+from tests.operator_session import register_operator
 from app.agents.evals import evals_engine
 
 
@@ -30,6 +31,7 @@ def test_injection_40_suite_blocks_attacks_with_zero_false_positives():
 
 def test_evals_endpoints_and_workflow_event_log_replay():
     with TestClient(app) as client:
+        register_operator(client)
         # 1. Trigger and persist Risk F1 suite
         r1 = client.post(
             "/api/v1/governance/evals/run-suite",

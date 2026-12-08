@@ -9,6 +9,7 @@ Slice C (Slice 3) Tests — Floating Camera Dock & Desktop-to-Web Active Workflo
 from pathlib import Path
 from fastapi.testclient import TestClient
 from app.main import app
+from tests.operator_session import register_operator
 
 
 def test_active_workflow_sync_prioritizes_desktop_clarification_and_camera_gate(tmp_path: Path):
@@ -16,6 +17,7 @@ def test_active_workflow_sync_prioritizes_desktop_clarification_and_camera_gate(
     f.write_text("def broken(:\n    pass\n", encoding="utf-8")
 
     with TestClient(app) as client:
+        register_operator(client)
         proj = client.post(
             "/api/v1/projects",
             json={"name": "SliceC-Sync-Repo", "root_path": str(tmp_path)},

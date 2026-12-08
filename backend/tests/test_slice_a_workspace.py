@@ -9,6 +9,7 @@ Slice A Tests — Project Workspace Explorer & Real Multi-Language Error Scanner
 from pathlib import Path
 from fastapi.testclient import TestClient
 from app.main import app
+from tests.operator_session import register_operator
 from app.execution.error_scanner import WorkspaceErrorScanner
 
 
@@ -32,6 +33,7 @@ def test_project_files_and_scan_errors_endpoints(tmp_path: Path):
     (tmp_path / ".env").write_text("SECRET=123", encoding="utf-8")
 
     with TestClient(app) as client:
+        register_operator(client)
         created = client.post(
             "/api/v1/projects",
             json={"name": "SliceA-Temp-Workspace", "root_path": str(tmp_path)},

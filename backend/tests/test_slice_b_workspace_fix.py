@@ -20,6 +20,9 @@ def test_slice_b_clarification_shadow_fix_and_camera_promote(tmp_path: Path):
     file_b.write_text("def other(\n    return 2\n", encoding="utf-8")
 
     with TestClient(app) as client:
+        from uuid import uuid4
+        login = client.post("/api/v1/auth/register", json={"email": f"{uuid4().hex}@orrery.ai", "password": "DemoPassword123!"})
+        assert login.status_code == 200
         proj = client.post(
             "/api/v1/projects",
             json={"name": "SliceB-Repo", "root_path": str(tmp_path)},
@@ -61,6 +64,16 @@ def test_slice_b_clarification_shadow_fix_and_camera_promote(tmp_path: Path):
 
             # Real file is STILL untouched before human/camera approval!
             assert "return (x + 1\n" in file_a.read_text(encoding="utf-8")
+
+            # An expired review must leave the exact live file untouched.
+            from app.agents.orchestrator import chief_of_staff
+            pending = chief_of_staff.active_workflows[wid].pending_approval
+            expiry = pending["expires_at"]
+            pending["expires_at"] = "2000-01-01T00:00:00+00:00"
+            expired = client.post(f"/api/v1/approvals/{wid}/decide", json={"decision": "approved"})
+            assert expired.status_code == 400 and "expired" in expired.json()["detail"]
+            assert file_a.read_text() == "def compute(x):\n    return (x + 1\n"
+            pending["expires_at"] = expiry
 
             # Step 3: Approve promotion via Live Camera Thumbs-Up gesture (1.5s dwell)
             gest = client.post(

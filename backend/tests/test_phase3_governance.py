@@ -10,6 +10,7 @@ Phase 3 Integration Tests:
 
 from fastapi.testclient import TestClient
 from app.main import app
+from tests.operator_session import register_operator
 from app.risk_engine.impact_analyzer import ImpactAnalyzer
 from app.execution.shadow_ws import shadow_workspace
 
@@ -19,6 +20,7 @@ def test_import_graph_impact_analyzer_and_what_if():
     assert any("policy.py" in d or "tools.py" in d for d in deps)
 
     with TestClient(app) as client:
+        register_operator(client)
         sim = client.post(
             "/api/v1/governance/what-if",
             json={"operation": "write", "target_resource": "app/risk_engine/ast_parser.py", "mode": "devops"},
@@ -36,6 +38,7 @@ def test_import_graph_impact_analyzer_and_what_if():
 
 def test_approval_request_info_modify_and_kill_switch():
     with TestClient(app) as client:
+        register_operator(client)
         # business_ops / it_admin workflows include a write/delete step that triggers approval or high risk
         wf = client.post(
             "/api/v1/workflows",
