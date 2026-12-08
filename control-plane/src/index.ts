@@ -17,7 +17,7 @@ const server = http.createServer(app);
 
 // 1. Edge Security & Rate Limiting
 app.use(helmet());
-app.use(cors({ origin: "*", credentials: true }));
+app.use(cors({ origin: process.env.WEB_ORIGIN || "http://localhost:3000", credentials: true }));
 app.use(
   rateLimit({
     windowMs: 60 * 1000,
@@ -56,15 +56,15 @@ const workflowWorker = new Worker(
     if (!workflow_id) {
       throw new Error("Missing workflow_id in BullMQ job payload");
     }
-    const resp = await fetch(`${PYTHON_API_URL}/api/v1/workflows/${workflow_id}/run-react`, {
+    const resp = await fetch(`${PYTHON_API_URL}/api/v1/workflows/${workflow_id}/dispatch`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Orrery-Job": job.data.grant },
     });
     if (!resp.ok) {
       throw new Error(`Python engine returned HTTP ${resp.status}`);
     }
     const result = await resp.json();
-    io.to(`workflow:${workflow_id}`).emit("workflow.completed", result);
+    // Clients read the authenticated workflow state from the API.
     return result;
   },
   { connection: redisConnection as any, concurrency: 4 }
@@ -85,7 +85,7 @@ app.get("/control/queue/metrics", async (_req: Request, res: Response) => {
 
 app.get("/health", (_req: Request, res: Response) => {
   res.json({
-    service: "orrery-control-plane",
+    service: "huntr-control-plane",
     runtime: "Node.js / Express + BullMQ",
     python_engine: PYTHON_API_URL,
     status: "healthy",
@@ -94,7 +94,27 @@ app.get("/health", (_req: Request, res: Response) => {
 
 app.post("/control/enqueue", express.json(), async (req: Request, res: Response) => {
   try {
-    const job = await workflowQueue.add("execute_workflow", req.body, {
+    const workflowId = req.body?.workflow_id;
+    if (typeof workflowId !== "string" || !/^[a-f0-9-]{36}$/i.test(workflowId)) {
+      res.status(400).json({ error: "Invalid workflow ID" });
+      return;
+    }
+    const operation = req.body?.operation ?? "run-react";
+    if (!["workspace-fix", "run-react"].includes(operation)) {
+      res.status(400).json({ error: "Unknown operation" });
+      return;
+    }
+    const auth = await fetch(`${PYTHON_API_URL}/api/v1/workflows/${workflowId}/job-grant?operation=${operation}`, {
+      method: "POST",
+      headers: { cookie: req.headers.cookie || "" },
+    });
+    if (!auth.ok) {
+      res.status(auth.status).json({ error: "Workflow authorization failed" });
+      return;
+    }
+    const { grant } = await auth.json();
+    const job = await workflowQueue.add("execute_workflow", { workflow_id: workflowId, grant }, {
+      jobId: `${workflowId}-${operation}`,
       attempts: 3,
       backoff: { type: "exponential", delay: 1000 },
     });
@@ -114,5 +134,5 @@ app.use(
 );
 
 server.listen(PORT, () => {
-  console.log(`[Orrery Control Plane] Express + BullMQ listening on port ${PORT}`);
+  console.log(`[HUNTR Control Plane] Express + BullMQ listening on port ${PORT}`);
 });

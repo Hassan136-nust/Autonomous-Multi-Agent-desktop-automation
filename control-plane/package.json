@@ -1,7 +1,7 @@
 {
-  "name": "orrery-control-plane",
+  "name": "huntr-control-plane",
   "version": "2.0.0",
-  "description": "Node.js / Express Control Plane & BullMQ Job Dispatcher for Orrery",
+  "description": "Node.js / Express Control Plane & BullMQ Job Dispatcher for HUNTR",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",
