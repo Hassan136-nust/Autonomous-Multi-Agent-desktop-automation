@@ -27,6 +27,11 @@ from app.api.documents import router as documents_router
 from app.api.governance import router as governance_router
 from app.api.projects import router as projects_router
 from app.api.email_triage import router as email_triage_router
+from app.api.github import router as github_router
+from app.api.verified_fixes import router as verified_fixes_router
+from app.api.meeting_prep import router as meeting_prep_router
+from app.api.routines import router as routines_router
+from app.api.file_demo import router as file_demo_router
 from app.services.scheduler import daily_scheduler
 
 
@@ -87,6 +92,11 @@ app.include_router(documents_router, prefix="/api/v1")
 app.include_router(governance_router, prefix="/api/v1")
 app.include_router(projects_router, prefix="/api/v1")
 app.include_router(email_triage_router, prefix="/api/v1")
+app.include_router(github_router, prefix="/api/v1")
+app.include_router(verified_fixes_router, prefix="/api/v1")
+app.include_router(meeting_prep_router, prefix="/api/v1")
+app.include_router(routines_router, prefix="/api/v1")
+app.include_router(file_demo_router, prefix="/api/v1")
 
 
 @app.get("/")
