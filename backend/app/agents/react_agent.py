@@ -167,7 +167,7 @@ async def run_react_workflow(workflow_id: str, goal: str) -> Dict[str, Any]:
     app_graph = build_react_agent_graph()
 
     system_prompt = (
-        f"You are HUNTR (Orrery), an autonomous enterprise Chief of Staff agent. "
+        f"You are HUNTR, an autonomous enterprise Chief of Staff agent. "
         f"Available tools: web_search_tool, rag_memory_lookup_tool, ast_safety_check_tool, "
         f"run_sandboxed_command_tool, run_docker_sandbox_tool, browse_and_extract_tool, "
         f"stage_shadow_file_tool, list_workspace_files_tool, read_workspace_file_tool. "

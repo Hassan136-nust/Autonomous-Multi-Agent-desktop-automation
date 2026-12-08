@@ -12,7 +12,7 @@ from pydantic import Field
 
 class Settings(BaseSettings):
     # Application Info
-    APP_NAME: str = "Human-Governed Autonomous Multi-Agent Desktop Automation Platform & AI Chief of Staff"
+    APP_NAME: str = "HUNTR"
     APP_VERSION: str = "2.0.0"
     APP_ENV: str = "development"
     DEBUG: bool = True
@@ -57,6 +57,11 @@ class Settings(BaseSettings):
     IMAP_PORT: int = 993
     IMAP_EMAIL: str = ""
     IMAP_PASS: str = ""
+    GITHUB_CLIENT_ID: str = ""
+    GITHUB_CLIENT_SECRET: str = ""
+    GITHUB_TOKEN_KEY: str = ""
+    GITHUB_CALLBACK_URL: str = "http://localhost:8000/api/v1/github/callback"
+    GITHUB_WEB_URL: str = "http://localhost:3000/github"
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = ""
