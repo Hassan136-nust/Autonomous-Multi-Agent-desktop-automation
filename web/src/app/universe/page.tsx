@@ -8,7 +8,7 @@ import {
   UNIVERSE_AGENTS,
 } from "@/components/universe/AgentUniverse3D";
 import { apiFetch } from "@/lib/api";
-import { useOrrerySocket } from "@/lib/socket";
+import { useHuntrSocket } from "@/lib/socket";
 import toast from "react-hot-toast";
 import {
   Activity,
@@ -84,7 +84,7 @@ export default function UniversePage() {
   const [isReplaying, setIsReplaying] = useState<boolean>(false);
   const [replaySpeed, setReplaySpeed] = useState<1 | 2>(1);
 
-  const { connected, events } = useOrrerySocket(workflowId);
+  const { connected, events } = useHuntrSocket(workflowId);
   const pendingEventRef = useRef<any | null>(null);
   const lastProcessedIdRef = useRef<string>("");
 
@@ -277,7 +277,7 @@ export default function UniversePage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `orrery-run-report-${workflowId ? workflowId.slice(0, 8) : "latest"}.md`;
+    a.download = `huntr-run-report-${workflowId ? workflowId.slice(0, 8) : "latest"}.md`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success("Downloaded Markdown Run Report");

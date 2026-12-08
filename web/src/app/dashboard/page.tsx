@@ -9,7 +9,7 @@ import {
   BlastRadiusData,
 } from "@/components/universe/AgentUniverse3D";
 import { apiFetch } from "@/lib/api";
-import { useOrrerySocket } from "@/lib/socket";
+import { useHuntrSocket } from "@/lib/socket";
 import {
   Activity,
   ArrowRight,
@@ -40,7 +40,7 @@ export default function DashboardPage() {
   const [selectedAgentIdx, setSelectedAgentIdx] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [logs, setLogs] = useState<string[]>([]);
-  const { connected, events } = useOrrerySocket();
+  const { connected, events } = useHuntrSocket();
 
   useEffect(() => {
     apiFetch<any>("/api/v1/health")

@@ -13,12 +13,20 @@ import {
   Settings,
   Home,
   Mail,
+  Github,
+  FlaskConical,
+  CalendarDays,
+  FolderSync,
 } from "lucide-react";
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Executive Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { id: "workflows", label: "Agent Workflows", href: "/workflows", icon: Workflow, badge: "LIVE" },
+  { id: "github", label: "GitHub Workspace", href: "/github", icon: Github },
+  { id: "verified", label: "Verified Fixes", href: "/github/verified-fix", icon: FlaskConical },
   { id: "email-triage", label: "Daily Email Triage", href: "/email-triage", icon: Mail, badge: "AUTO" },
+  { id: "meetings", label: "Meeting Prep", href: "/meeting-prep", icon: CalendarDays },
+  { id: "routines", label: "Desktop Routines", href: "/routines", icon: FolderSync },
   { id: "universe", label: "3D Agent Universe", href: "/universe", icon: Box, badge: "3D" },
   { id: "approvals", label: "Gesture & Risk Gate", href: "/approvals", icon: ShieldAlert, badge: "HITL" },
   { id: "audit", label: "SHA-256 Audit Ledger", href: "/audit", icon: FileCheck2 },
@@ -55,7 +63,7 @@ export const HoverSidebar: React.FC = () => {
       transition={{ type: "spring", stiffness: 350, damping: 32 }}
       className="fixed left-4 top-4 bottom-4 z-40 glass-card rounded-[28px] flex flex-col justify-between py-5 px-3 overflow-hidden"
     >
-      <div>
+      <div className="min-h-0 flex flex-col">
         <Link href="/" className="flex items-center gap-3 px-2 mb-8">
           <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
             <img src="/logo.png" alt="HUNTR" className="w-6 h-6 object-contain" />
@@ -71,7 +79,7 @@ export const HoverSidebar: React.FC = () => {
           )}
         </Link>
 
-        <nav className="space-y-2">
+        <nav className="space-y-2 min-h-0 overflow-y-auto overflow-x-hidden">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;

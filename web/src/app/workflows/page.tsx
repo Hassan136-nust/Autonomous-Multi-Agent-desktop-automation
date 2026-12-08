@@ -7,8 +7,9 @@ import remarkGfm from "remark-gfm";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
 import { ProjectSelector, ProjectItem } from "@/components/layout/ProjectSelector";
 import { ShadowAndDocsPanel } from "@/components/workspace/ShadowAndDocsPanel";
+import { FileOrganizationDemo } from "@/components/workspace/FileOrganizationDemo";
 import { apiFetch } from "@/lib/api";
-import { useOrrerySocket } from "@/lib/socket";
+import { useHuntrSocket } from "@/lib/socket";
 import toast from "react-hot-toast";
 import {
   Activity,
@@ -259,7 +260,7 @@ export default function WorkflowsPage() {
   const [clarifyingPrompt, setClarifyingPrompt] = useState<any | null>(null);
   const [clarifyAnswer, setClarifyAnswer] = useState("");
 
-  const { connected, events } = useOrrerySocket(workflow?.workflow_id);
+  const { connected, events } = useHuntrSocket(workflow?.workflow_id);
 
   // Sync editable DAG whenever workflow plan loads
   useEffect(() => {
@@ -702,10 +703,27 @@ export default function WorkflowsPage() {
         }),
       });
       setWorkflow(wf);
-      const fixRes = await apiFetch<any>(`/api/v1/workflows/${wf.workflow_id}/workspace-fix`, {
-        method: "POST",
-        body: JSON.stringify({ require_clarification: false }),
-      });
+      let fixRes;
+      const controlUrl = process.env.NEXT_PUBLIC_CONTROL_PLANE_URL;
+      if (controlUrl) {
+        const queued = await fetch(`${controlUrl}/control/enqueue`, {
+          method: "POST", credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ workflow_id: wf.workflow_id, operation: "workspace-fix" }),
+        });
+        if (!queued.ok) throw new Error(`Queue rejected the workflow (HTTP ${queued.status})`);
+        const deadline = Date.now() + 90000;
+        while (!fixRes && Date.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 1000));
+          const receipt = await apiFetch<any>(`/api/v1/workflows/${wf.workflow_id}/dispatch`);
+          fixRes = receipt.result;
+        }
+        if (!fixRes) throw new Error("The queue has not returned a result yet. Check the workflow activity.");
+      } else {
+        fixRes = await apiFetch<any>(`/api/v1/workflows/${wf.workflow_id}/workspace-fix`, {
+          method: "POST", body: JSON.stringify({ require_clarification: false }),
+        });
+      }
       setWorkflow((prev: any) => (prev ? { ...prev, status: fixRes.status } : prev));
       if (fixRes.status === "awaiting_input") {
         setClarifyingPrompt(fixRes.clarifying_prompt);
@@ -1079,6 +1097,7 @@ export default function WorkflowsPage() {
             </div>
           </div>
 
+          {mode === "it_admin" && <FileOrganizationDemo />}
           <textarea
             value={goal}
             onChange={(e) => setGoal(e.target.value)}

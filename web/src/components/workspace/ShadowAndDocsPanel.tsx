@@ -36,13 +36,7 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
       if (projectId) params.set("project_id", projectId);
       const q = params.toString() ? `?${params.toString()}` : "";
       const data = await apiFetch<any>(`/api/v1/shadow/diffs${q}`);
-      let files = data.staged_files || [];
-      if (files.length === 0 && workflowId) {
-        const pq = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
-        const globalData = await apiFetch<any>(`/api/v1/shadow/diffs${pq}`);
-        files = globalData.staged_files || [];
-      }
-      setStagedFiles(files);
+      setStagedFiles(data.staged_files || []);
     } catch {
       setStagedFiles([]);
     }
@@ -110,25 +104,13 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
     }
   };
 
-  const handlePromoteAll = async () => {
-    try {
-      const res = await apiFetch<any>("/api/v1/shadow/promote-all", {
-        method: "POST",
-        body: JSON.stringify({ workflow_id: workflowId || null, project_id: projectId || null }),
-      });
-      toast.success(`Atomically promoted ${res.count ?? 0} file(s) to live workspace`);
-      loadDiffs();
-    } catch {
-      toast.error("Atomic promotion failed");
-    }
-  };
-
-  const handlePromote = async (relPath: string) => {
+  const handlePromote = async (relPath: string, revision: string) => {
     try {
       await apiFetch("/api/v1/shadow/promote", {
         method: "POST",
         body: JSON.stringify({
           relative_path: relPath,
+          revision,
           workflow_id: workflowId || null,
           project_id: projectId || null,
         }),
@@ -136,7 +118,8 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
       toast.success(`Promoted ${relPath} to live workspace`);
       loadDiffs();
     } catch {
-      toast.error("Promotion failed");
+      toast.error("Could not approve this version. Review the refreshed diff.");
+      loadDiffs();
     }
   };
 
@@ -204,14 +187,6 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
             >
               Run Overlay Tests
             </button>
-            {stagedFiles.length > 0 && (
-              <button
-                onClick={handlePromoteAll}
-                className="bg-emerald-600 text-white px-3.5 py-2 rounded-full text-xs font-semibold hover:bg-emerald-700 cursor-pointer"
-              >
-                Promote All Atomically
-              </button>
-            )}
             <button
               onClick={handleStage}
               className="bg-[#1C1921] text-white px-4 py-2 rounded-full text-xs font-semibold cursor-pointer hover:bg-[#312B3B]"
@@ -265,10 +240,10 @@ export const ShadowAndDocsPanel: React.FC<ShadowAndDocsPanelProps> = ({
                     <span className="font-bold text-purple-300 truncate">{f.relative_path}</span>
                     <div className="flex gap-2 shrink-0">
                       <button
-                        onClick={() => handlePromote(f.relative_path)}
+                        onClick={() => handlePromote(f.relative_path, f.revision)}
                         className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer"
                       >
-                        <CheckCircle2 className="w-3 h-3" /> Promote
+                        <CheckCircle2 className="w-3 h-3" /> Approve change
                       </button>
                       <button
                         onClick={() => handleDiscard(f.relative_path)}
