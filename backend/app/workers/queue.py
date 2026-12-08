@@ -23,8 +23,8 @@ class TaskQueueManager:
     for zero-config local development and testing.
     """
 
-    STREAM_KEY = "huntr:tasks:stream"
-    DLQ_KEY = "huntr:tasks:dlq"
+    STREAM_KEY = "orrery:tasks:stream"
+    DLQ_KEY = "orrery:tasks:dlq"
 
     def __init__(self, max_concurrency: int = 8, max_retries: int = 3) -> None:
         self.max_concurrency = max_concurrency
@@ -132,7 +132,12 @@ class TaskQueueManager:
         self._running = False
         for t in self._worker_tasks:
             t.cancel()
+        await asyncio.gather(*self._worker_tasks, return_exceptions=True)
         self._worker_tasks.clear()
+        pending = self._local_queue
+        self._local_queue = asyncio.Queue()
+        while not pending.empty():
+            self._local_queue.put_nowait(pending.get_nowait())
         if self._redis is not None:
             await self._redis.close()
 

@@ -47,6 +47,7 @@ class OutboxRelayWorker:
         self._running = False
         if self._task is not None:
             self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
             self._task = None
 
 

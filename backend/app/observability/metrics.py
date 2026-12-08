@@ -12,24 +12,24 @@ from prometheus_client import Counter, Histogram, Gauge, generate_latest, CONTEN
 
 # Prometheus Metrics
 HTTP_REQUEST_COUNT = Counter(
-    "huntr_http_requests_total",
+    "orrery_http_requests_total",
     "Total HTTP requests",
     ["method", "endpoint", "status_code"],
 )
 
 HTTP_REQUEST_LATENCY = Histogram(
-    "huntr_http_request_duration_seconds",
+    "orrery_http_request_duration_seconds",
     "HTTP request latency in seconds",
     ["method", "endpoint"],
 )
 
 ACTIVE_WORKFLOWS = Gauge(
-    "huntr_active_workflows",
+    "orrery_active_workflows",
     "Number of currently executing workflows",
 )
 
 RISK_EVALUATIONS_TOTAL = Counter(
-    "huntr_risk_evaluations_total",
+    "orrery_risk_evaluations_total",
     "Total risk evaluations performed",
     ["decision"],
 )
@@ -44,7 +44,7 @@ structlog.configure(
     ]
 )
 
-logger = structlog.get_logger("huntr")
+logger = structlog.get_logger("orrery")
 
 
 class ObservabilityMiddleware(BaseHTTPMiddleware):
