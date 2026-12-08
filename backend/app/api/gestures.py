@@ -4,7 +4,8 @@ Vision-Based Spatial Hand Gesture & Camera Event Ingestion Router
 Human-Governed Autonomous Multi-Agent Desktop Automation Platform & AI Chief of Staff
 """
 
-from fastapi import APIRouter, HTTPException
+from app.api.auth import get_current_user
+from fastapi import Depends, APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from typing import Dict, Any, Optional
 from app.agents.orchestrator import chief_of_staff
@@ -46,7 +47,7 @@ class GestureEventRequest(BaseModel):
 
 
 @router.post("/event")
-async def process_gesture_event(req: GestureEventRequest):
+async def process_gesture_event(req: GestureEventRequest, session: dict = Depends(get_current_user)):
     """
     Ingests touchless gesture commands detected via standard webcam:
     - thumbs_up (Held >= 1.5s) -> Authorizes pending high-risk action
@@ -56,12 +57,12 @@ async def process_gesture_event(req: GestureEventRequest):
     wid = req.workflow_id
     state = await chief_of_staff.get_or_hydrate_workflow(wid)
 
-    if not state:
+    if not state or state.tenant_id != session["user"]["tenant_id"]:
         raise HTTPException(status_code=404, detail="Workflow not found")
 
     # 1. Thumbs-Up Approval Gesture (Requires >= 1.5s Dwell Time to prevent Midas Touch)
     if req.gesture_type == "thumbs_up":
-        if req.dwell_time_seconds < 1.2:
+        if req.dwell_time_seconds < 1.5:
             return {
                 "status": "dwell_time_incomplete",
                 "message": f"Dwell time {req.dwell_time_seconds}s insufficient. Hold for >= 1.5s."
@@ -73,6 +74,8 @@ async def process_gesture_event(req: GestureEventRequest):
                 decision="approved",
                 reason="Touchless authorization via verified Thumbs-Up hand gesture (Dwell Time: 1.5s)"
             )
+            if "error" in res:
+                raise HTTPException(409, res["error"])
             return {"status": "approved_via_gesture", "details": res}
         else:
             return {"status": "ignored", "message": "No pending approval active for this workflow."}

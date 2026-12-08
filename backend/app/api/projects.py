@@ -12,14 +12,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit_ledger import audit_ledger
 from app.core.event_bus import event_bus
-from app.core.security import decode_jwt_token
+from app.api.auth import get_current_user
+from pathlib import Path
+from app.config import settings
 from app.database.models import Project
 from app.database.session import get_db
 from app.execution.error_scanner import WorkspaceErrorScanner
 from app.execution.filesystem import FilesystemService
 
-router = APIRouter(prefix="/projects", tags=["Projects & Workspace Scoping"])
-ACTIVE_PROJECT_STATE: Dict[str, Optional[str]] = {"project_id": None}
+async def require_project_access(request: Request, session: dict = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    tenant = session["user"]["tenant_id"]
+    if not tenant:
+        raise HTTPException(403, "Tenant required")
+    request.state.tenant_id = tenant
+    pid = request.path_params.get("project_id")
+    if pid:
+        project = await db.get(Project, pid)
+        if project is None or project.tenant_id != tenant:
+            raise HTTPException(404, "Project not found")
+
+
+router = APIRouter(prefix="/projects", tags=["Projects & Workspace Scoping"], dependencies=[Depends(require_project_access)])
+ACTIVE_PROJECT_STATE: Dict[str, str] = {}
 
 
 class CreateProjectRequest(BaseModel):
@@ -47,18 +61,14 @@ def _serialize_project(p: Project) -> Dict[str, object]:
 
 
 def _extract_tenant_id(request: Request) -> Optional[str]:
-    token = request.cookies.get("access_token")
-    if not token:
-        return None
-    payload = decode_jwt_token(token)
-    return payload.get("tenant_id") if payload else None
+    return request.state.tenant_id
 
 
 @router.get("")
 async def list_projects(request: Request, db: AsyncSession = Depends(get_db)):
     tenant_id = _extract_tenant_id(request)
     rows = (
-        await db.execute(select(Project).order_by(Project.created_at.desc()))
+        await db.execute(select(Project).where(Project.tenant_id == tenant_id).order_by(Project.created_at.desc()))
     ).scalars().all()
 
     if tenant_id:
@@ -70,7 +80,7 @@ async def list_projects(request: Request, db: AsyncSession = Depends(get_db)):
         default_proj = Project(
             tenant_id=tenant_id,
             name="Default Sandbox Workspace",
-            root_path="./sandbox",
+            root_path=str(Path("./sandbox/tenants", tenant_id).resolve()),
             policy_profile="default-zero-trust",
             allowed_commands=["pytest", "git status", "ls"],
         )
@@ -79,12 +89,12 @@ async def list_projects(request: Request, db: AsyncSession = Depends(get_db)):
         await db.refresh(default_proj)
         scoped = [default_proj]
 
-    if not ACTIVE_PROJECT_STATE["project_id"] and scoped:
-        ACTIVE_PROJECT_STATE["project_id"] = scoped[0].id
+    if not ACTIVE_PROJECT_STATE.get(tenant_id) and scoped:
+        ACTIVE_PROJECT_STATE[tenant_id] = scoped[0].id
 
     return {
         "total": len(scoped),
-        "active_project_id": ACTIVE_PROJECT_STATE["project_id"],
+        "active_project_id": ACTIVE_PROJECT_STATE[tenant_id],
         "projects": [_serialize_project(p) for p in scoped],
     }
 
@@ -92,7 +102,8 @@ async def list_projects(request: Request, db: AsyncSession = Depends(get_db)):
 @router.get("/active")
 async def get_active_project(request: Request, db: AsyncSession = Depends(get_db)):
     """Returns the currently active workspace project synced across Desktop & Web."""
-    active_id = ACTIVE_PROJECT_STATE["project_id"]
+    tenant_id = request.state.tenant_id
+    active_id = ACTIVE_PROJECT_STATE.get(tenant_id)
     if active_id:
         row = (await db.execute(select(Project).where(Project.id == active_id))).scalar_one_or_none()
         if row:
@@ -101,7 +112,7 @@ async def get_active_project(request: Request, db: AsyncSession = Depends(get_db
     projs = listed.get("projects") or []
     first = projs[0] if projs else None
     if first:
-        ACTIVE_PROJECT_STATE["project_id"] = str(first["id"])
+        ACTIVE_PROJECT_STATE[tenant_id] = str(first["id"])
     return {"active_project": first}
 
 
@@ -123,11 +134,16 @@ async def create_project(
         raise HTTPException(status_code=400, detail="System directories cannot be registered as project roots")
 
     tenant_id = _extract_tenant_id(request)
+    tenant_root = Path("./sandbox/tenants", tenant_id).resolve()
+    root = Path(clean_root).resolve() if clean_root != "./sandbox" else tenant_root
+    if settings.APP_ENV == "production" and not root.is_relative_to(tenant_root):
+        raise HTTPException(403, "Choose a directory inside your tenant workspace")
+    clean_root = str(root)
     existing = (
         await db.execute(select(Project).where(Project.root_path == clean_root))
     ).scalar_one_or_none()
     if existing and existing.tenant_id in (tenant_id, None):
-        ACTIVE_PROJECT_STATE["project_id"] = existing.id
+        ACTIVE_PROJECT_STATE[tenant_id] = existing.id
         data = _serialize_project(existing)
         await event_bus.emit_event("project.activated", "global", data, agent_id="desktop_companion")
         return data
@@ -144,18 +160,18 @@ async def create_project(
     await db.commit()
     await db.refresh(proj)
 
-    ACTIVE_PROJECT_STATE["project_id"] = proj.id
+    ACTIVE_PROJECT_STATE[request.state.tenant_id] = proj.id
     data = _serialize_project(proj)
     await event_bus.emit_event("project.activated", "global", data, agent_id="desktop_companion")
     return data
 
 
 @router.post("/{project_id}/activate")
-async def activate_project(project_id: str, db: AsyncSession = Depends(get_db)):
+async def activate_project(project_id: str, request: Request, db: AsyncSession = Depends(get_db)):
     proj = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
     if proj is None:
         raise HTTPException(status_code=404, detail="Project not found")
-    ACTIVE_PROJECT_STATE["project_id"] = proj.id
+    ACTIVE_PROJECT_STATE[request.state.tenant_id] = proj.id
     data = _serialize_project(proj)
     await event_bus.emit_event("project.activated", "global", data, agent_id="desktop_companion")
     return {"status": "activated", "project": data}
@@ -237,8 +253,8 @@ async def delete_project(project_id: str, db: AsyncSession = Depends(get_db)):
     ).scalar_one_or_none()
     if proj is None:
         raise HTTPException(status_code=404, detail="Project not found")
-    if ACTIVE_PROJECT_STATE["project_id"] == project_id:
-        ACTIVE_PROJECT_STATE["project_id"] = None
+    if ACTIVE_PROJECT_STATE.get(proj.tenant_id) == project_id:
+        ACTIVE_PROJECT_STATE.pop(proj.tenant_id, None)
     await db.delete(proj)
     await db.commit()
     return {"status": "deleted", "id": project_id}

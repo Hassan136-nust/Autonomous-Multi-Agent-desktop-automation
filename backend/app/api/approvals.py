@@ -3,9 +3,11 @@
 Human-in-the-Loop Governance & Approvals API Router
 """
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 from typing import Dict, Any, List, Optional
+from app.api.workflows import require_workflow_access
+from app.api.auth import get_current_user
 from app.agents.orchestrator import chief_of_staff
 
 router = APIRouter(prefix="/approvals", tags=["Human-in-the-Loop Governance"])
@@ -22,11 +24,12 @@ class ApprovalDecisionRequest(BaseModel):
 
 
 @router.get("/pending")
-async def list_pending_approvals():
+async def list_pending_approvals(session: dict = Depends(get_current_user)):
+    tenant = session["user"]["tenant_id"]
     pending = []
     seen = set()
     for wid, state in chief_of_staff.active_workflows.items():
-        if state.status == "awaiting_approval" and state.pending_approval:
+        if state.tenant_id == tenant and state.status == "awaiting_approval" and state.pending_approval:
             seen.add(wid)
             pending.append({
                 "workflow_id": wid,
@@ -38,7 +41,7 @@ async def list_pending_approvals():
         from app.services.workflow_service import WorkflowPersistenceService
         db_rows = await WorkflowPersistenceService.list_pending_approval_workflows()
         for row in db_rows:
-            if row.id in seen:
+            if row.tenant_id != tenant or row.id in seen:
                 continue
             state = await chief_of_staff.get_or_hydrate_workflow(row.id)
             if state and state.status == "awaiting_approval" and state.pending_approval:
@@ -54,7 +57,7 @@ async def list_pending_approvals():
 
 
 @router.post("/{workflow_id}/decide")
-async def decide_approval(workflow_id: str, req: ApprovalDecisionRequest):
+async def decide_approval(workflow_id: str, req: ApprovalDecisionRequest, access=Depends(require_workflow_access)):
     if req.decision not in ("approved", "rejected", "modified", "request_info"):
         raise HTTPException(status_code=400, detail="Decision must be 'approved', 'rejected', 'modified', or 'request_info'")
 
