@@ -3,16 +3,49 @@
 Workflows & Multi-Agent Swarm API Router
 """
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Depends
 from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 from app.agents.orchestrator import chief_of_staff
 from app.agents.react_agent import run_react_workflow
-from app.core.security import decode_jwt_token
+from app.api.auth import get_current_user
+from datetime import datetime, timedelta, timezone
+import jwt
+from app.config import settings
+from sqlalchemy.exc import IntegrityError
+from typing import Literal
+from app.database.models import Project, WorkflowDispatch
+from app.database.session import get_db
 from app.services.workflow_service import WorkflowPersistenceService
 from app.observability.metrics import ACTIVE_WORKFLOWS, logger
 
-router = APIRouter(prefix="/workflows", tags=["Workflows & Multi-Agent Execution"])
+async def require_workflow_access(request: Request):
+    grant = request.headers.get("X-Orrery-Job")
+    if grant:
+        try:
+            claims = jwt.decode(grant, settings.SECRET_KEY, algorithms=[settings.ALGORITHM],
+                                audience="orrery-job", options={"require": ["exp", "workflow_id", "tenant_id"]})
+        except jwt.InvalidTokenError:
+            raise HTTPException(401, "Invalid job authorization")
+        wid = request.path_params.get("workflow_id")
+        if request.scope["route"].name != "dispatch_job" or claims["workflow_id"] != wid:
+            raise HTTPException(403, "Job authorization does not cover this action")
+        request.state.job_operation = claims.get("operation")
+        tenant = claims["tenant_id"]
+    else:
+        session = await get_current_user(request)
+        tenant = session["user"].get("tenant_id")
+    if not tenant:
+        raise HTTPException(403, "Tenant required")
+    request.state.tenant_id = tenant
+    wid = request.path_params.get("workflow_id")
+    if wid:
+        state = await chief_of_staff.get_or_hydrate_workflow(wid)
+        if not state or state.tenant_id != tenant:
+            raise HTTPException(404, "Workflow not found")
+
+
+router = APIRouter(prefix="/workflows", tags=["Workflows & Multi-Agent Execution"], dependencies=[Depends(require_workflow_access)])
 
 
 class CreateWorkflowRequest(BaseModel):
@@ -59,17 +92,16 @@ class ProvideInputRequest(BaseModel):
 
 
 @router.post("")
-async def create_workflow(req: CreateWorkflowRequest, request: Request):
+async def create_workflow(req: CreateWorkflowRequest, request: Request, db=Depends(get_db)):
     valid_modes = ["chief_of_staff", "business_ops", "deep_research", "it_admin", "devops"]
     if req.mode not in valid_modes:
         raise HTTPException(status_code=400, detail=f"Invalid mode. Choose from: {valid_modes}")
 
-    tenant_id: Optional[str] = None
-    token = request.cookies.get("access_token")
-    if token:
-        payload = decode_jwt_token(token)
-        if payload:
-            tenant_id = payload.get("tenant_id")
+    tenant_id = request.state.tenant_id
+    if req.project_id:
+        project = await db.get(Project, req.project_id)
+        if not project or project.tenant_id != tenant_id:
+            raise HTTPException(404, "Project not found")
 
     state = chief_of_staff.create_workflow(
         mode=req.mode,
@@ -102,10 +134,10 @@ async def create_workflow(req: CreateWorkflowRequest, request: Request):
 
 
 @router.get("")
-async def list_workflows():
+async def list_workflows(request: Request):
     """List active workflows persisted in the database."""
     try:
-        rows = await WorkflowPersistenceService.list_active_workflows()
+        rows = await WorkflowPersistenceService.list_active_workflows(tenant_id=request.state.tenant_id)
         return {
             "workflows": [
                 {
@@ -115,11 +147,49 @@ async def list_workflows():
                     "status": w.status,
                     "project_id": w.project_id,
                 }
-                for w in rows
+                for w in rows if w.tenant_id == request.state.tenant_id
             ]
         }
     except Exception:
-        return {"workflows": [w.model_dump() for w in chief_of_staff.active_workflows.values()]}
+        return {"workflows": [w.model_dump() for w in chief_of_staff.active_workflows.values() if w.tenant_id == request.state.tenant_id]}
+
+
+@router.post("/{workflow_id}/job-grant")
+async def issue_job_grant(workflow_id: str, request: Request, operation: Literal["run-react", "workspace-fix"] = "run-react"):
+    token = jwt.encode({"aud": "orrery-job", "operation": operation, "tenant_id": request.state.tenant_id,
+                        "workflow_id": workflow_id, "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
+                       settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    return {"grant": token}
+
+
+@router.get("/{workflow_id}/dispatch")
+async def get_dispatch(workflow_id: str, db=Depends(get_db)):
+    receipt = await db.get(WorkflowDispatch, workflow_id)
+    return {"result": receipt.result if receipt else None}
+
+
+@router.post("/{workflow_id}/dispatch")
+async def dispatch_job(workflow_id: str, request: Request, db=Depends(get_db)):
+    operation = getattr(request.state, "job_operation", None)
+    if operation not in {"run-react", "workspace-fix"}:
+        raise HTTPException(403, "A scoped job grant is required")
+    receipt = WorkflowDispatch(workflow_id=workflow_id, operation=operation)
+    db.add(receipt)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        saved = await db.get(WorkflowDispatch, workflow_id)
+        if saved and saved.operation == operation and saved.result is not None:
+            return saved.result
+        raise HTTPException(409, "Workflow has a previous dispatch without a matching completed receipt")
+    if operation == "workspace-fix":
+        result = await run_workspace_coding_fix(workflow_id)
+    else:
+        result = await run_workflow_react(workflow_id)
+    receipt.result = result
+    await db.commit()
+    return result
 
 
 @router.post("/{workflow_id}/run-react")
@@ -138,9 +208,9 @@ async def run_workflow_react(workflow_id: str):
 
 
 @router.get("/active")
-async def get_active_workflow_summary():
+async def get_active_workflow_summary(request: Request):
     """Returns the currently active / paused workflow for Desktop <-> Web synchronization."""
-    active = await chief_of_staff.get_active_summary()
+    active = await chief_of_staff.get_active_summary(tenant_id=request.state.tenant_id)
     return {"active_workflow": active}
 
 

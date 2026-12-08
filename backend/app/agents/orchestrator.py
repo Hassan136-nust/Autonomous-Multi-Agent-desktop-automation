@@ -4,6 +4,7 @@ Chief of Staff Supervisor & Multi-Agent Orchestrator
 Human-Governed Autonomous Multi-Agent Desktop Automation Platform & AI Chief of Staff
 """
 
+from datetime import datetime, timezone
 import os
 import uuid
 from typing import Dict, Any, List, Optional
@@ -302,8 +303,28 @@ class ChiefOfStaffOrchestrator:
             return {"error": "No pending approval for this workflow"}
 
         action_data = dict(state.pending_approval or {})
+        if decision == "approved":
+            try:
+                expires = datetime.fromisoformat(action_data["expires_at"])
+                if expires <= datetime.now(timezone.utc):
+                    return {"error": "Approval expired. Request a fresh review."}
+            except (KeyError, TypeError, ValueError):
+                return {"error": "Approval has no valid expiration. Request a fresh review."}
         agent_role = action_data.get("assigned_agent", "execution_agent")
         op_class = action_data.get("operation", "write")
+
+        promoted_files: List[str] = []
+        if decision == "approved" and action_data.get("action_type") == "promote_shadow_diff":
+            if not action_data.get("test_passed"):
+                return {"error": "The staged change must pass verification before promotion"}
+            ws = get_shadow_workspace(action_data.get("project_root") or state.project_root)
+            try:
+                ws.promote_reviewed(action_data["target"], workflow_id, action_data.get("revision"))
+            except (OSError, ValueError) as exc:
+                return {"error": str(exc)}
+            promoted_files = [action_data["target"]]
+            state.status = "executing"
+            state.pending_approval = None
 
         audit_ledger.append(
             workflow_id,
@@ -317,10 +338,7 @@ class ChiefOfStaffOrchestrator:
             if approve_similar:
                 state.artifacts.setdefault("fatigue_exemptions", []).append(op_class)
 
-            promoted_files: List[str] = []
-            if action_data.get("action_type") == "promote_shadow_diff":
-                ws = get_shadow_workspace(action_data.get("project_root") or state.project_root)
-                promoted_files = ws.promote_all_atomic(workflow_id=workflow_id)
+            if promoted_files:
                 state.artifacts["promoted_files"] = promoted_files
                 if isinstance(state.artifacts.get("live_editor"), dict):
                     state.artifacts["live_editor"]["stage"] = "applied"
@@ -739,11 +757,11 @@ class ChiefOfStaffOrchestrator:
             from app.database.models import Project
             from app.api.projects import ACTIVE_PROJECT_STATE
 
-            pid = state.project_id or ACTIVE_PROJECT_STATE.get("project_id")
+            pid = state.project_id or ACTIVE_PROJECT_STATE.get(state.tenant_id)
             if pid:
                 async with AsyncSessionLocal() as s:
                     row = (await s.execute(select(Project).where(Project.id == pid))).scalar_one_or_none()
-                    if row and row.root_path and os.path.isdir(row.root_path):
+                    if row and row.tenant_id == state.tenant_id and row.root_path and os.path.isdir(row.root_path):
                         state.project_id = row.id
                         state.project_root = os.path.realpath(row.root_path)
                         return state.project_root
@@ -1043,6 +1061,7 @@ class ChiefOfStaffOrchestrator:
         approval_package = {
             "action_id": action_id,
             "action_type": "promote_shadow_diff",
+            "revision": staged["revision"],
             "project_root": project_root,
             "step": max(1, state.current_step + 1),
             "assigned_agent": "coding",
@@ -1116,20 +1135,20 @@ class ChiefOfStaffOrchestrator:
             user_input=answer,
         )
 
-    async def get_active_summary(self) -> Optional[Dict[str, Any]]:
+    async def get_active_summary(self, tenant_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """Returns the highest-priority live workflow for Desktop <-> Web synchronization."""
-        candidates = list(self.active_workflows.values())
+        candidates = [state for state in self.active_workflows.values() if tenant_id is None or state.tenant_id == tenant_id]
         priority_statuses = ("awaiting_input", "awaiting_approval", "executing")
         for status_target in priority_statuses:
             for st in reversed(candidates):
                 if st.status == status_target:
                     return st.model_dump()
-        if self.latest_workflow_id and self.latest_workflow_id in self.active_workflows:
+        if tenant_id is None and self.latest_workflow_id and self.latest_workflow_id in self.active_workflows:
             return self.active_workflows[self.latest_workflow_id].model_dump()
         if candidates:
             return candidates[-1].model_dump()
         try:
-            rows = await WorkflowPersistenceService.list_active_workflows(limit=1)
+            rows = await WorkflowPersistenceService.list_active_workflows(limit=1, tenant_id=tenant_id)
             if rows:
                 st = await self.get_or_hydrate_workflow(rows[0].id)
                 if st:

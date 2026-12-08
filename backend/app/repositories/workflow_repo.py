@@ -25,13 +25,15 @@ class WorkflowRepository(BaseRepository[Workflow]):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def list_active(self, limit: int = 50) -> List[Workflow]:
+    async def list_active(self, limit: int = 50, tenant_id: str | None = None) -> List[Workflow]:
         stmt = (
             select(Workflow)
             .where(Workflow.status.in_(["created", "planned", "executing", "awaiting_input", "awaiting_approval"]))
             .order_by(Workflow.created_at.desc())
             .limit(limit)
         )
+        if tenant_id is not None:
+            stmt = stmt.where(Workflow.tenant_id == tenant_id)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 

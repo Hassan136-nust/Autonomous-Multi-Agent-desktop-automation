@@ -90,9 +90,9 @@ class WorkflowPersistenceService:
             return await uow.workflows.get_with_relations(workflow_id)
 
     @staticmethod
-    async def list_active_workflows(limit: int = 50) -> List[Workflow]:
+    async def list_active_workflows(limit: int = 50, tenant_id: Optional[str] = None) -> List[Workflow]:
         async with UnitOfWork() as uow:
-            return await uow.workflows.list_active(limit=limit)
+            return await uow.workflows.list_active(limit=limit, tenant_id=tenant_id)
 
     @staticmethod
     async def record_task(
