@@ -3,8 +3,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AirCursorState, MediaPipeHandTracker } from "@/components/gestures/MediaPipeHandTracker";
+import { CameraReview, currentCameraReview, openCameraGate } from "./cameraGate";
 import { apiFetch } from "@/lib/api";
-import { useOrrerySocket } from "@/lib/socket";
+import { useHuntrSocket } from "@/lib/socket";
 import toast from "react-hot-toast";
 import {
   Archive,
@@ -63,6 +64,22 @@ export const FloatingCameraDock: React.FC = () => {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [review, setReview] = useState<CameraReview>();
+  const openGate = useCallback(() => {
+    setReview(currentCameraReview());
+    setOpen(true);
+  }, [pathname]);
+  useEffect(() => {
+    window.addEventListener(openCameraGate, openGate);
+    return () => window.removeEventListener(openCameraGate, openGate);
+  }, [openGate]);
+  useEffect(() => {
+    if (!open || !review) return;
+    const close = () => setOpen(false);
+    if (review.signal.aborted) close();
+    else review.signal.addEventListener("abort", close, {once:true});
+    return () => review.signal.removeEventListener("abort", close);
+  }, [open, review]);
   const [activeWf, setActiveWf] = useState<any | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [airCursorEnabled, setAirCursorEnabled] = useState(true);
@@ -89,7 +106,7 @@ export const FloatingCameraDock: React.FC = () => {
   const dragItemRef = useRef<SpatialDragItem | null>(null);
   const prevUniverseCursorRef = useRef<{ x: number; y: number } | null>(null);
   const lastBackendGestureRef = useRef<number>(0);
-  const { events } = useOrrerySocket(activeWf?.workflow_id);
+  const { events } = useHuntrSocket(activeWf?.workflow_id);
 
   // Do not duplicate webcam on landing hero or /approvals (full tracker is already mounted there)
   const hiddenRoute = pathname === "/" || pathname === "/approvals" || pathname === "/login" || pathname === "/signup";
@@ -406,6 +423,11 @@ export const FloatingCameraDock: React.FC = () => {
   const pa = activeWf?.pending_approval;
 
   const handleGesture = async (gestureType: "thumbs_up" | "open_palm") => {
+    if (review) {
+      if (!review.signal.aborted) review.decide(gestureType);
+      setOpen(false);
+      return;
+    }
     if (!activeWf?.workflow_id) {
       toast.error("No active workflow awaiting gesture decision");
       return;
@@ -548,6 +570,7 @@ export const FloatingCameraDock: React.FC = () => {
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
+                hidden={!!review}
                 onClick={() => setAirCursorEnabled((v) => !v)}
                 className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold flex items-center gap-1 cursor-pointer border ${
                   airCursorEnabled
@@ -561,6 +584,7 @@ export const FloatingCameraDock: React.FC = () => {
               </button>
               <button
                 type="button"
+                hidden={!!review}
                 onClick={toggleOsAirMouse}
                 className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold flex items-center gap-1 cursor-pointer border ${
                   osAirMouseEnabled
@@ -583,7 +607,12 @@ export const FloatingCameraDock: React.FC = () => {
             </div>
           </div>
 
-          {activeWf ? (
+          {review ? (
+            <div className="rounded-2xl bg-white/90 border border-purple-200 p-3 text-xs">
+              <strong>GitHub approval</strong><p>{review.label}</p>
+              <p>{review.instructions ?? "Hold a thumbs up for 1.5 seconds to publish. An open palm dismisses the patch."}</p>
+            </div>
+          ) : activeWf ? (
             <div className="rounded-2xl bg-white/90 border border-[#C7B5E2]/50 p-3 space-y-1 text-xs">
               <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
                 <span className="text-[#585066]">WF {activeWf.workflow_id.slice(0, 8)}</span>
@@ -616,11 +645,11 @@ export const FloatingCameraDock: React.FC = () => {
 
           <MediaPipeHandTracker
             compact
-            airCursorEnabled={airCursorEnabled}
-            onAirCursorUpdate={handleAirCursorUpdate}
+            airCursorEnabled={!review && airCursorEnabled}
+            onAirCursorUpdate={review ? undefined : handleAirCursorUpdate}
             onGestureConfirmed={handleGesture}
           />
-          <div className="text-[10px] font-mono text-[#585066] bg-white/70 rounded-xl px-2.5 py-1.5 flex flex-wrap gap-x-2 gap-y-0.5">
+          {!review && <div className="text-[10px] font-mono text-[#585066] bg-white/70 rounded-xl px-2.5 py-1.5 flex flex-wrap gap-x-2 gap-y-0.5">
             <span><strong>Point:</strong> Move</span>
             <span>·</span>
             <span><strong>Tap-Pinch:</strong> Click</span>
@@ -632,9 +661,9 @@ export const FloatingCameraDock: React.FC = () => {
             <span><strong>Swipe:</strong> Page</span>
             <span>·</span>
             <span><strong>Palm:</strong> Freeze</span>
-          </div>
+          </div>}
 
-          {isAwaitingApproval && (
+          {!review && isAwaitingApproval && (
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
@@ -661,7 +690,7 @@ export const FloatingCameraDock: React.FC = () => {
 
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => open ? setOpen(false) : openGate()}
         className={`px-4 py-2.5 rounded-full shadow-lg font-mono text-xs font-bold flex items-center gap-2 cursor-pointer transition-all ${
           isAwaitingApproval
             ? "bg-[#1C1921] text-white ring-2 ring-amber-400"

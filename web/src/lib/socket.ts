@@ -37,6 +37,9 @@ export function useHuntrSocket(workflowId?: string) {
 
     socket.on("connect", () => {
       setConnected(true);
+      if (workflowId) {
+        socket.emit("join_workflow", { workflow_id: workflowId });
+      }
     });
 
     socket.on("disconnect", () => setConnected(false));
@@ -49,13 +52,7 @@ export function useHuntrSocket(workflowId?: string) {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, []);
-
-  useEffect(() => {
-    if (connected && workflowId && socketRef.current) {
-      socketRef.current.emit("join_workflow", { workflow_id: workflowId });
-    }
-  }, [connected, workflowId]);
+  }, [workflowId]);
 
   return { connected, events };
 }

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 import toast from "react-hot-toast";
-import { useOrrerySocket } from "@/lib/socket";
+import { useHuntrSocket } from "@/lib/socket";
 import { FolderGit2, Plus, UserCheck, X } from "lucide-react";
 
 export interface ProjectItem {
@@ -28,7 +28,7 @@ export const ProjectSelector: React.FC<ProjectSelectorProps> = ({ onProjectChang
   const [newRoot, setNewRoot] = useState("./sandbox");
   const [creating, setCreating] = useState(false);
   const [isDesktopEmbed, setIsDesktopEmbed] = useState(false);
-  const { events } = useOrrerySocket();
+  const { events } = useHuntrSocket();
 
   useEffect(() => {
     setIsDesktopEmbed(

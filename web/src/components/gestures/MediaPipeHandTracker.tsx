@@ -6,6 +6,7 @@ import { Camera, Hand, ShieldAlert, CheckCircle2 } from "lucide-react";
 export type DetectedGesture =
   | "NONE"
   | "THUMBS_UP"
+  | "CLOSED_FIST"
   | "OPEN_PALM"
   | "POINT"
   | "PINCH"
@@ -43,20 +44,19 @@ const HAND_CONNECTIONS: [number, number][] = [
 
 function classifyLandmarks(
   lm: { x: number; y: number; z: number }[],
+  category: { categoryName: string; score: number } | undefined,
   airCursorEnabled: boolean
 ): DetectedGesture {
   if (!lm || lm.length < 21) return "NONE";
 
-  const thumbUp = lm[4].y < lm[3].y && lm[3].y < lm[2].y;
+  // Only the trained pose classifier can select an approval or dismissal.
+  if (category?.categoryName === "Thumb_Up") return category.score >= 0.70 ? "THUMBS_UP" : "NONE";
+  if (category?.categoryName === "Open_Palm") return category.score >= 0.70 ? "OPEN_PALM" : "NONE";
+  if (category?.categoryName === "Closed_Fist" && category.score >= 0.70) return "CLOSED_FIST";
   const indexExtended = lm[8].y < lm[6].y;
   const middleExtended = lm[12].y < lm[10].y;
   const ringExtended = lm[16].y < lm[14].y;
   const pinkyExtended = lm[20].y < lm[18].y;
-
-  // Open Palm: all 4 fingers extended -> instant safety freeze/stop
-  if (indexExtended && middleExtended && ringExtended && pinkyExtended) {
-    return "OPEN_PALM";
-  }
 
   // Pinch: thumb tip (4) + index tip (8) close together relative to palm size (0 -> 9)
   if (airCursorEnabled) {
@@ -75,11 +75,6 @@ function classifyLandmarks(
     }
   }
 
-  // Thumbs-Up: thumb pointing up while all 4 fingers curled
-  if (thumbUp && !indexExtended && !middleExtended && !ringExtended && !pinkyExtended) {
-    return "THUMBS_UP";
-  }
-
   return "NONE";
 }
 
@@ -96,6 +91,9 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
   compact = false,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const capture = useRef<AbortController | null>(null);
+  const gestureCallback = useRef(onGestureConfirmed);
+  useEffect(() => { gestureCallback.current = onGestureConfirmed; }, [onGestureConfirmed]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [modelReady, setModelReady] = useState(false);
@@ -148,39 +146,49 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
   }, [onAirCursorUpdate]);
 
   const startTracking = async () => {
+    if (capture.current) return;
+    const controller = new AbortController();
+    capture.current = controller;
     try {
-      setStatusText("Loading MediaPipe HandLandmarker Wasm...");
+      setStatusText("Loading MediaPipe GestureRecognizer Wasm...");
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { width: 640, height: 480 },
       });
+      const stopStream = () => stream.getTracks().forEach(track => track.stop());
+      if (controller.signal.aborted) { stopStream(); return; }
+      controller.signal.addEventListener("abort", stopStream, {once:true});
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
       setCameraActive(true);
 
-      const { FilesetResolver, HandLandmarker } = await import("@mediapipe/tasks-vision");
+      const { FilesetResolver, GestureRecognizer } = await import("@mediapipe/tasks-vision");
       const vision = await FilesetResolver.forVisionTasks(
-        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm"
       );
-      const landmarker = await HandLandmarker.createFromOptions(vision, {
+      const recognizer = await GestureRecognizer.createFromOptions(vision, {
         baseOptions: {
           modelAssetPath:
-            "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+            "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
           delegate: "GPU",
         },
         runningMode: "VIDEO",
         numHands: 1,
       });
 
+      if (controller.signal.aborted) { recognizer.close(); return; }
+      controller.signal.addEventListener("abort", () => {cancelAnimationFrame(rafId); recognizer.close();}, {once:true});
       setModelReady(true);
       setStatusText("MediaPipe Hands Active (21 Landmarks · 1.5s Dwell Gate)");
 
       let rafId: number;
+      let lastFrameTime = -1;
+      let lastObservation = 0;
       const detectLoop = () => {
         const video = videoRef.current;
         const canvas = canvasRef.current;
-        if (!video || !canvas || video.readyState < 2) {
+        if (!video || !canvas || video.readyState < 2 || video.currentTime === lastFrameTime) {
           rafId = requestAnimationFrame(detectLoop);
           return;
         }
@@ -189,7 +197,14 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
         canvas.width = video.videoWidth || 640;
         canvas.height = video.videoHeight || 480;
 
-        const results = landmarker.detectForVideo(video, performance.now());
+        lastFrameTime = video.currentTime;
+        const observedAt = performance.now();
+        if (observedAt - lastObservation > 500) {
+          dwellStartRef.current = observedAt;
+          setDwellPct(0);
+        }
+        lastObservation = observedAt;
+        const results = recognizer.recognizeForVideo(video, observedAt);
         if (ctx) {
           ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -214,7 +229,7 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
               ctx.fill();
             });
 
-            const detected = classifyLandmarks(lm, airCursorEnabledRef.current);
+            const detected = classifyLandmarks(lm, results.gestures[0]?.[0], airCursorEnabledRef.current);
             setGesture(detected);
 
             // Air-Cursor + Safety Clutch + Pinch-Click/Drag + 2-Finger Scroll + Air-Swipe
@@ -358,7 +373,7 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
                 setDwellPct(pct);
                 if (elapsed >= requiredMs) {
                   triggeredRef.current = true;
-                  onGestureConfirmed(detected === "THUMBS_UP" ? "thumbs_up" : "open_palm");
+                  gestureCallback.current(detected === "THUMBS_UP" ? "thumbs_up" : "open_palm");
                 }
               }
             } else {
@@ -400,15 +415,19 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
       };
       rafId = requestAnimationFrame(detectLoop);
     } catch (err: any) {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      capture.current = null;
+      setCameraActive(false);
+      setModelReady(false);
       setStatusText(err?.message || "Webcam or MediaPipe initialization failed.");
     }
   };
 
   useEffect(() => {
     return () => {
-      if (videoRef.current?.srcObject) {
-        (videoRef.current.srcObject as MediaStream).getTracks().forEach((t) => t.stop());
-      }
+      capture.current?.abort();
+      capture.current = null;
     };
   }, []);
 
