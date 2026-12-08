@@ -292,3 +292,31 @@ class EvalBenchmarkRun(Base):
     p95_latency_ms = Column(Float, default=0.0, nullable=False)
     metrics_json = Column(JSON, default=dict, nullable=False)
     created_at = Column(DateTime, default=utc_now_naive, index=True)
+
+class WorkflowDispatch(Base):
+    """One queued execution per workflow, including its replayable response."""
+    __tablename__ = "workflow_dispatch"
+    workflow_id = Column(String(36), ForeignKey("workflows.id"), primary_key=True)
+    operation = Column(String(32), nullable=False)
+    result = Column(JSON, nullable=True)
+
+
+class GithubConnection(Base):
+    __tablename__ = "github_connections"
+    owner = Column(String(320), primary_key=True)
+    login = Column(String(100), nullable=False)
+    encrypted_token = Column(Text, nullable=False)
+
+
+class DesktopRoutine(Base):
+    __tablename__ = "desktop_routines"
+    id = Column(String(36), primary_key=True)
+    owner = Column(String(320), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    steps = Column(JSON, nullable=False)
+
+
+class RoutineFeedback(Base):
+    __tablename__ = "routine_feedback"
+    routine_id = Column(String(36), ForeignKey("desktop_routines.id", ondelete="CASCADE"), primary_key=True)
+    examples = Column(JSON, nullable=False)

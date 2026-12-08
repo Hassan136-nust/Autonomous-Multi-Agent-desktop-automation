@@ -5,8 +5,7 @@ Asynchronous Database Engine & Session Management
 
 import os
 from typing import AsyncGenerator
-from sqlalchemy import text
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base
 from sqlalchemy.pool import NullPool
@@ -27,7 +26,7 @@ engine = create_async_engine(
     settings.DATABASE_URL,
     echo=settings.DEBUG,
     future=True,
-    poolclass=NullPool if not is_sqlite else None,
+    poolclass=None if ":memory:" in settings.DATABASE_URL else NullPool,
     connect_args=connect_args,
 )
 
@@ -61,5 +60,8 @@ async def init_db():
                 if col_name not in existing_cols:
                     await conn.execute(text(f"ALTER TABLE workflows ADD COLUMN {col_name} VARCHAR(36)"))
         else:
-            await conn.execute(text("ALTER TABLE workflows ADD COLUMN IF NOT EXISTS tenant_id VARCHAR(36)"))
-            await conn.execute(text("ALTER TABLE workflows ADD COLUMN IF NOT EXISTS project_id VARCHAR(36)"))
+            columns = await conn.run_sync(lambda sync: inspect(sync).get_columns("workflows"))
+            existing_cols = {column["name"] for column in columns}
+            for col_name in ("tenant_id", "project_id"):
+                if col_name not in existing_cols:
+                    await conn.execute(text(f"ALTER TABLE workflows ADD COLUMN IF NOT EXISTS {col_name} VARCHAR(36)"))
