@@ -1,0 +1,11 @@
+.routine-activity { margin-top:16px; padding:22px; border-radius:18px; background:#251d32; color:#f4eaf9; }
+.routine-status { display:flex; gap:10px; align-items:center; }
+.routine-status h2 { margin:0; }
+.routine-status span { margin-left:auto; color:#c8b8d2; font:12px monospace; }
+.routine-status span[data-active=true] { color:#a6e5cc; }
+.routine-activity ol:not(:empty) { border-left:1px solid #745c88; padding-left:14px; margin:14px 0; }
+.routine-activity li { color:#e8d8f0; font-size:13px; margin:6px 0; overflow-wrap:anywhere; }
+.gh-shell .routine-activity p { margin-top:8px; color:#cfbedd; overflow-wrap:anywhere; }
+.routine-live { margin-top:12px; padding:12px; border-radius:12px; background:#352642; }
+.routine-live strong { color:#ade5ce; margin-right:8px; }
+.routine-scan { font-family:monospace; }

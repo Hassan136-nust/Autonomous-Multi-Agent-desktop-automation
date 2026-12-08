@@ -794,6 +794,7 @@ export default function EmailTriagePage() {
                   {filteredEmails.map((em) => (
                     <div
                       key={em.id}
+                      id={"mail-"+encodeURIComponent(em.id)}
                       data-spatial-draggable="true"
                       data-spatial-id={em.id}
                       data-spatial-type="inbox_email"
@@ -812,6 +813,14 @@ export default function EmailTriagePage() {
                         </span>
                       </div>
                       <p className="text-xs text-slate-600 whitespace-pre-line">{em.sanitized_body}</p>
+                      {!em.injection_detected && <button className="text-xs font-semibold text-purple-800" onClick={()=>{
+                        const subject=(s:string)=>s.replace(/^(?:(?:re|fw|fwd):\s*)+/i,"").trim().toLowerCase();
+                        const candidates=[em,...run.emails.filter(m=>m.id!==em.id && !m.injection_detected && subject(m.subject)===subject(em.subject))].slice(0,20);
+                        try {
+                          sessionStorage.setItem("orrery:meeting-input",JSON.stringify(candidates.map(m=>({id:m.id,subject:m.subject,sender:m.sender,body:m.sanitized_body}))));
+                          window.location.assign("/meeting-prep");
+                        } catch {toast.error("The selected messages could not be opened in this tab.");}
+                      }}>Prepare meeting ↗</button>}
                       <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
                         <span>Reason: {em.classification_reason}</span>
                         {em.injection_detected && (
