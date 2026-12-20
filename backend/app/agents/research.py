@@ -46,32 +46,21 @@ class ResearchAgent:
                             findings.append(f"[{title}] {snippet}...")
                             if url:
                                 citations.append(url)
-            except Exception as e:
-                findings.append(f"Web search unavailable, falling back to local corpus: {str(e)}")
+            except Exception:
+                findings.append("Search failed. No sources were retrieved.")
 
-        # 2. Local Knowledge Base Fallback / Supplement
         if not findings:
-            findings = [
-                f"Extracted context and structured metadata for {target}.",
-                "Retrieved 3 key source citations with verified integrity.",
-                "Cross-referenced local knowledge memory (pgvector embedding space)."
-            ]
-            citations = [
-                f"local://{target}",
-                "knowledge_base://verified_protocols",
-                "web://research_corpus"
-            ]
-
-        source_type = "tavily_live_search" if (citations and citations[0].startswith("http")) else "local_corpus"
+            findings.append("No search results available. Check the search provider or try another query.")
+        source_type = "tavily_live_search" if citations else "unavailable"
 
         payload = {
             "task_id": task.get("task_id"),
-            "status": "success",
+            "status": "success" if citations else "unavailable",
             "findings": findings,
             "citations": citations,
             "extracted_data": {
                 "target_analyzed": target,
-                "confidence_score": 0.95 if citations else 0.88,
+                "confidence_score": 0.95 if citations else 0.0,
                 "source": source_type
             }
         }
@@ -83,6 +72,6 @@ class ResearchAgent:
             recipient=AgentRole.SUPERVISOR,
             message_type=MessageType.RESULT,
             payload=payload,
-            confidence=0.95 if citations else 0.88,
+            confidence=0.95 if citations else 0.0,
             evidence=findings
         )
