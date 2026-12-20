@@ -3,6 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Camera, Hand, ShieldAlert, CheckCircle2 } from "lucide-react";
 
+import { withVisionLogs } from "./visionLogs";
+
 export type DetectedGesture =
   | "NONE"
   | "THUMBS_UP"
@@ -181,7 +183,7 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
       const vision = await FilesetResolver.forVisionTasks(
         "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm"
       );
-      const recognizer = await GestureRecognizer.createFromOptions(vision, {
+      const recognizer = await withVisionLogs(() => GestureRecognizer.createFromOptions(vision, {
         baseOptions: {
           modelAssetPath:
             "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
@@ -189,7 +191,7 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
         },
         runningMode: "VIDEO",
         numHands: 1,
-      });
+      }));
 
       if (controller.signal.aborted) { recognizer.close(); return; }
       controller.signal.addEventListener("abort", () => {cancelAnimationFrame(rafId); recognizer.close();}, {once:true});
@@ -219,7 +221,7 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
           setDwellPct(0);
         }
         lastObservation = observedAt;
-        const results = recognizer.recognizeForVideo(video, observedAt);
+        const results = withVisionLogs(() => recognizer.recognizeForVideo(video, observedAt));
         if (ctx) {
           ctx.clearRect(0, 0, canvas.width, canvas.height);
 
