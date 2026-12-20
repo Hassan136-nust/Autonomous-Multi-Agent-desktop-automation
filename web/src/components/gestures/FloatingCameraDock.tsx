@@ -66,6 +66,7 @@ export const FloatingCameraDock: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [review, setReview] = useState<CameraReview>();
   const openGate = useCallback(() => {
+    if (pathname === "/dashboard") return;
     setReview(currentCameraReview());
     setOpen(true);
   }, [pathname]);
@@ -80,6 +81,9 @@ export const FloatingCameraDock: React.FC = () => {
     else review.signal.addEventListener("abort", close, {once:true});
     return () => review.signal.removeEventListener("abort", close);
   }, [open, review]);
+  useEffect(() => {
+    if (pathname === "/dashboard" || pathname === "/playground") setOpen(false);
+  }, [pathname]);
   const [activeWf, setActiveWf] = useState<any | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [airCursorEnabled, setAirCursorEnabled] = useState(true);
@@ -109,7 +113,7 @@ export const FloatingCameraDock: React.FC = () => {
   const { events } = useHuntrSocket(activeWf?.workflow_id);
 
   // Do not duplicate webcam on landing hero or /approvals (full tracker is already mounted there)
-  const hiddenRoute = pathname === "/" || pathname === "/approvals" || pathname === "/login" || pathname === "/signup";
+  const hiddenRoute = ["/magic-lens","/ghost-hand","/memory-garden","/air-canvas"].includes(pathname) || pathname === "/playground" || pathname === "/dashboard" || pathname === "/" || pathname === "/approvals" || pathname === "/login" || pathname === "/signup";
 
   const refreshActive = useCallback(async () => {
     if (hiddenRoute) return;

@@ -32,6 +32,15 @@ interface MediaPipeHandTrackerProps {
   onAirCursorUpdate?: (cursor: AirCursorState) => void;
   airCursorEnabled?: boolean;
   compact?: boolean;
+  renderNavigation?: (view: {
+    preview: React.ReactNode;
+    start: () => void;
+    starting: boolean;
+    ready: boolean;
+    gesture: DetectedGesture;
+    progress: number;
+    error: string;
+  }) => React.ReactNode;
 }
 
 const HAND_CONNECTIONS: [number, number][] = [
@@ -89,12 +98,15 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
   onAirCursorUpdate,
   airCursorEnabled = true,
   compact = false,
+  renderNavigation,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const capture = useRef<AbortController | null>(null);
   const gestureCallback = useRef(onGestureConfirmed);
   useEffect(() => { gestureCallback.current = onGestureConfirmed; }, [onGestureConfirmed]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState("");
   const [cameraActive, setCameraActive] = useState(false);
   const [modelReady, setModelReady] = useState(false);
   const [gesture, setGesture] = useState<DetectedGesture>("NONE");
@@ -149,6 +161,8 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
     if (capture.current) return;
     const controller = new AbortController();
     capture.current = controller;
+    setStarting(true);
+    setError("");
     try {
       setStatusText("Loading MediaPipe GestureRecognizer Wasm...");
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -179,6 +193,7 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
 
       if (controller.signal.aborted) { recognizer.close(); return; }
       controller.signal.addEventListener("abort", () => {cancelAnimationFrame(rafId); recognizer.close();}, {once:true});
+      setStarting(false);
       setModelReady(true);
       setStatusText("MediaPipe Hands Active (21 Landmarks · 1.5s Dwell Gate)");
 
@@ -420,6 +435,9 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
       capture.current = null;
       setCameraActive(false);
       setModelReady(false);
+      setStarting(false);
+      setError(err?.name === "NotAllowedError" ? "Allow camera access in your browser, then retry." :
+        "Camera or hand tracking unavailable. Check your camera and connection.");
       setStatusText(err?.message || "Webcam or MediaPipe initialization failed.");
     }
   };
@@ -430,6 +448,16 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
       capture.current = null;
     };
   }, []);
+
+  if (renderNavigation) {
+    return <>{renderNavigation({
+      preview: <>
+        <video ref={videoRef} autoPlay playsInline muted />
+        <canvas ref={canvasRef} />
+      </>,
+      start: startTracking, starting, ready: modelReady, gesture, progress: dwellPct, error,
+    })}</>;
+  }
 
   return (
     <div className={compact ? "space-y-2.5" : "glass-card rounded-[28px] p-6 space-y-4"}>
