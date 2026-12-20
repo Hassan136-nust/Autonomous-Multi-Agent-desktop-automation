@@ -12,7 +12,7 @@ from pydantic import Field
 
 class Settings(BaseSettings):
     # Application Info
-    APP_NAME: str = "HUNTR"
+    APP_NAME: str = "Orbii"
     APP_VERSION: str = "2.0.0"
     APP_ENV: str = "development"
     DEBUG: bool = True
@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     # Security & Tokens
     SECRET_KEY: str = "dev_secret_key_change_in_production_super_secure_32chars_min!"
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    BROWSER_SESSION_DAYS: int = Field(default=365, ge=1, le=400)
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     # Database

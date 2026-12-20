@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Hardened Authentication & Device Pairing API Router
-Stores users in PostgreSQL (Supabase) and issues HttpOnly, SameSite=Lax JWT cookies.
+Browser sessions use revocable HttpOnly cookies.
 """
 
 import time
@@ -11,12 +11,10 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
-from app.core.security import (
-    hash_password,
-    verify_password,
-    create_jwt_token,
-    decode_jwt_token,
+from app.core.security import hash_password, verify_password
+from app.core.browser_sessions import (
+    COOKIE, check_origin, clear_legacy, commit_session_change, cookie_options,
+    lookup_session, revoke, start_session,
 )
 from app.database.session import get_db
 from app.database.models import Tenant, User
@@ -31,7 +29,7 @@ _FAILED_LOGINS: Dict[str, Tuple[int, float]] = {}
 class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
-    organization_name: str = Field(default="HUNTR Workspace", min_length=2, max_length=120)
+    organization_name: str = Field(default="Orbii Workspace", min_length=2, max_length=120)
 
 
 class LoginRequest(BaseModel):
@@ -49,42 +47,9 @@ class PairingConfirm(BaseModel):
     public_key: str
 
 
-def _set_auth_cookies(response: Response, user: User) -> None:
-    is_prod = settings.APP_ENV == "production"
-    access_jwt = create_jwt_token(
-        subject=user.email,
-        role=user.role,
-        tenant_id=user.tenant_id,
-        expires_minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES,
-    )
-    refresh_jwt = create_jwt_token(
-        subject=user.email,
-        role=user.role,
-        tenant_id=user.tenant_id,
-        expires_minutes=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60,
-    )
-    response.set_cookie(
-        key="access_token",
-        value=access_jwt,
-        httponly=True,
-        secure=is_prod,
-        samesite="lax",
-        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        path="/",
-    )
-    response.set_cookie(
-        key="refresh_token",
-        value=refresh_jwt,
-        httponly=True,
-        secure=is_prod,
-        samesite="lax",
-        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
-        path="/",
-    )
-
-
 @router.post("/register")
-async def register(req: RegisterRequest, response: Response, db: AsyncSession = Depends(get_db)):
+async def register(req: RegisterRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    check_origin(request)
     email_norm = req.email.lower().strip()
     existing = await db.execute(select(User).where(User.email == email_norm))
     if existing.scalar_one_or_none() is not None:
@@ -101,10 +66,9 @@ async def register(req: RegisterRequest, response: Response, db: AsyncSession = 
         role="operator",
     )
     db.add(user)
-    await db.commit()
-    await db.refresh(user)
+    await db.flush()
 
-    _set_auth_cookies(response, user)
+    await start_session(request, response, db, user)
     return {
         "authenticated": True,
         "user": {"id": user.id, "email": user.email, "role": user.role, "tenant_id": user.tenant_id},
@@ -112,7 +76,8 @@ async def register(req: RegisterRequest, response: Response, db: AsyncSession = 
 
 
 @router.post("/login")
-async def login(req: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
+async def login(req: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    check_origin(request)
     email_norm = req.email.lower().strip()
     now = time.monotonic()
 
@@ -129,7 +94,23 @@ async def login(req: LoginRequest, response: Response, db: AsyncSession = Depend
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
     _FAILED_LOGINS.pop(email_norm, None)
-    _set_auth_cookies(response, user)
+    await start_session(request, response, db, user)
+    return {
+        "authenticated": True,
+        "user": {"id": user.id, "email": user.email, "role": user.role, "tenant_id": user.tenant_id},
+    }
+
+
+async def get_current_user(request: Request):
+    return await authenticate(request)
+
+
+async def authenticate(request: Request, response: Response | None = None):
+    check_origin(request)
+    user = await lookup_session(request.cookies.get(COOKIE, ""),
+                                renew=(request, response) if response is not None else None)
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
     return {
         "authenticated": True,
         "user": {"id": user.id, "email": user.email, "role": user.role, "tenant_id": user.tenant_id},
@@ -137,27 +118,20 @@ async def login(req: LoginRequest, response: Response, db: AsyncSession = Depend
 
 
 @router.get("/me")
-async def get_current_user(request: Request):
-    token = request.cookies.get("access_token")
-    if not token:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-    payload = decode_jwt_token(token)
-    if not payload:
-        raise HTTPException(status_code=401, detail="Invalid or expired session")
-    return {
-        "authenticated": True,
-        "user": {
-            "email": payload.get("sub"),
-            "role": payload.get("role"),
-            "tenant_id": payload.get("tenant_id"),
-        },
-    }
+async def current_session(request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return await authenticate(request, response)
 
 
 @router.post("/logout")
-async def logout(response: Response):
-    response.delete_cookie("access_token", path="/")
-    response.delete_cookie("refresh_token", path="/")
+async def logout(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    check_origin(request)
+    await revoke(request, db)
+    await commit_session_change(request, db)
+    response.headers["Cache-Control"] = "no-store"
+    response.delete_cookie(COOKIE, path="/", **cookie_options(request))
+    response.delete_cookie("orrery_gh_flow", path="/api/v1/github/callback", **cookie_options(request))
+    clear_legacy(request, response)
     return {"authenticated": False, "status": "logged_out"}
 
 

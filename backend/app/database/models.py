@@ -62,6 +62,14 @@ class User(Base):
     devices = relationship("PairedDevice", back_populates="user")
 
 
+class BrowserSession(Base):
+    __tablename__ = "browser_sessions"
+
+    digest = Column(String(64), primary_key=True)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False, index=True)
+
+
 class PairedDevice(Base):
     __tablename__ = "paired_devices"
 
