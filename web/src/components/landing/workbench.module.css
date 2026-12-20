@@ -1,0 +1,135 @@
+.workbench {
+  margin-inline:var(--edge);padding-block:clamp(42px,6vw,90px);color:#291f39;
+}
+.heading,.agent,.heading button,.choices,.list button,.list strong,.link,.next,.editor>div:not(.code),.risk form,.invoice button {
+  display:flex;align-items:center;gap:10px;
+}
+.heading,.agent {justify-content:space-between}
+.heading {margin-bottom:30px}
+.heading h2 {font-size:clamp(36px,4.6vw,76px);font-weight:650;letter-spacing:-.065em;line-height:1.05}
+.workbench p,.workbench small {color:#554963;font-size:15px;line-height:1.45}
+.heading p {margin-top:12px;font-size:16px}
+.workbench button {cursor:pointer}
+.heading button {flex:none;background:white;border:1px solid #e6def3;border-radius:50%;padding:13px}
+.grid {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(14px,1.6vw,24px)}
+.grid article {
+  grid-column:span 2;border-radius:32px;padding:clamp(20px,2vw,32px);display:flex;flex-direction:column;
+  gap:16px;min-width:0;container-type:inline-size;position:relative;isolation:isolate;
+  box-shadow:inset 0 1px 0 #ffffff90,0 5px 16px #43237106;
+}
+.grid article::before {
+  content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
+  background:radial-gradient(circle at 83% 15%,#ffffff9e,transparent 26%),linear-gradient(140deg,transparent 57%,#fff4);
+}
+.grid .results,.grid .patch {grid-column:span 3}
+.results {background:#fbdce9}
+.patch {background:#cdf2e2}
+.risk {background:#ffebbc}
+.desktop {background:#d3eaff}
+.impact {background:#e4dafc}
+.agent {gap:4px;min-height:108px}
+.agent small,.invoice small {display:inline-block;font-weight:650;color:#443557;background:#ffffffb5;padding:5px 11px;border-radius:30px;font-size:12px}
+.agent h3 {font-size:clamp(23px,6.7cqw,38px);font-weight:680;letter-spacing:-.055em;line-height:1.1;margin:10px 0 6px}
+.agent p {font-size:clamp(14px,3.7cqw,16px)}
+.actor {width:clamp(84px,31%,166px);aspect-ratio:1;flex:none;position:relative}
+.actor::before {content:"";position:absolute;bottom:0;left:23%;width:56%;height:6%;border-radius:50%;filter:blur(5px);background:#56326542}
+.spark {position:absolute;top:7%;left:-4%;width:18%;height:18%;color:white;fill:white;filter:drop-shadow(0 1px 2px #60138e22)}
+.choices {padding:4px;background:#ffffff8a;border-radius:16px;gap:2px}
+.choices button {flex:1;border-radius:12px;padding:9px 2px;font-size:clamp(12px,3.6cqw,14px);font-weight:600}
+.choices button:hover {background:#fff9}
+.choices button[aria-pressed=true],.next,.risk form button,.invoice button {background:#271e39;color:white}
+.next,.invoice button,.risk form button {justify-content:center;padding:12px 14px;border-radius:14px;font-size:14px;font-weight:600}
+.next:hover,.invoice button:hover,.risk form button:hover {background:#563198}
+.list {display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
+.list button {background:#fffc;border-radius:17px;text-align:left;padding:14px;gap:12px;line-height:1.3}
+.list button:hover,.list button[aria-expanded=true] {background:white}
+.list button>svg {flex:none;color:#674485}
+.list b {font-size:15px;font-weight:650}
+.list small,.list em {display:block;font-size:13px;margin-top:3px}
+.list em {font-style:normal;color:#73366b}
+.list strong {margin-left:auto;gap:5px;border-radius:30px;padding:6px 9px;font-size:12px;font-weight:600;color:#15664c;background:#d8f7e9}
+.list [data-kind="1"] strong {color:#9c2e46;background:#ffe3e8}
+.list [data-kind="2"] strong {color:#855107;background:#ffefc5}
+.link {margin-top:auto;align-self:flex-start;font-size:14px;font-weight:650}
+.link:hover {text-decoration:underline}
+.editor {display:flex;flex:1;flex-direction:column;background:#221f34;border-radius:20px;color:#eae6fe;min-height:219px;overflow:hidden;font:13px var(--font-geist-mono),monospace}
+.editor>div:not(.code) {padding:14px 18px;gap:6px;background:#ffffff08;font-size:12px}
+.editor i {width:9px;height:9px;border-radius:50%;background:#ff899f}
+.editor i+i {background:#ffd280}
+.editor i+i+i {background:#70dfbe;margin-right:6px}
+.editor>div:first-child span,.editor progress {margin-left:auto}
+.editor progress {width:26%;height:7px;accent-color:#90efc6}
+.code {flex:1;padding:18px;position:relative;line-height:1.8;overflow:hidden}
+.code code {display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+.code code:nth-child(2),.code code:nth-child(3) {color:#90efc6}
+.code::after {content:"";position:absolute;inset:0 0 auto;height:18%;background:linear-gradient(transparent,#80ffc320);border-bottom:1px solid #80ffc380;opacity:0}
+.risk form {background:white;border-radius:15px;padding:5px 5px 5px 12px}
+.risk input {flex:1;min-width:0;font:13px var(--font-geist-mono),monospace}
+.risk button:disabled {opacity:.5}
+.verdict,.invoice,.chart {background:#ffffffb8;flex:1;padding:18px;border-radius:20px}
+.verdict strong {float:right;font-size:14px}
+.verdict>div {height:9px;border-radius:10px;background:#ede6d9;margin:14px 0;overflow:hidden}
+.verdict i {display:block;height:100%;background:#e29226;border-radius:10px}
+.verdict[data-kind="0"] i {background:#27936e}
+.verdict[data-kind="2"] i {background:#d74567}
+.invoice {position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.invoice b {font-size:20px;letter-spacing:-.035em}
+.invoice button {width:100%;margin-top:auto}
+.cursor {position:absolute;bottom:12px;right:14%;filter:drop-shadow(0 3px 3px #1b144635);pointer-events:none}
+.desktop>small {font-size:13px}
+.chart {display:flex;flex-direction:column}
+.chart b {font-size:36px;letter-spacing:-.05em;line-height:1.2}
+.chart>div {height:78px;display:flex;align-items:flex-end;gap:6px;margin-top:auto;padding-top:12px}
+.chart i {flex:1;background:#c7abfa;border-radius:7px 7px 3px 3px;transform-origin:bottom}
+.chart i:last-child {background:#6633ad}
+@container (max-width:410px) {
+  .list button {display:grid;grid-template-columns:1fr auto;gap:4px}
+  .list button>svg {display:none}
+  .list strong {padding:5px;font-size:11px}
+  .list strong svg {display:none}
+  .agent p {font-size:13px}
+}
+@media(max-width:980px){
+  .grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid article,.grid .results,.grid .patch {grid-column:span 1}
+  .grid .impact {grid-column:span 2;display:grid;grid-template-columns:1fr 1fr}
+  .impact .chart {grid-row:1/3;grid-column:2}
+}
+@media(max-width:700px){
+  .grid {display:flex;flex-direction:column}
+  .grid .impact {display:flex}
+  .heading p {font-size:14px}
+  .heading h2 {font-size:30px}
+  .grid article {border-radius:25px}
+  .actor {max-width:128px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .actor {transition:transform .35s;animation:react .6s ease-out}
+  .grid article:hover .actor {transform:translateY(-4px) scale(1.05)}
+  .spark {animation:twinkle 3s ease-in-out infinite}
+  .list button,.code code {animation:appear .42s ease-out backwards}
+  .list button:nth-child(2),.code code:nth-child(2) {animation-delay:.15s}
+  .list button:nth-child(3),.code code:nth-child(3) {animation-delay:.3s}
+  .code code:nth-child(4) {animation-delay:.45s}
+  .code::after {animation:scan 3.8s ease-in-out infinite}
+  .cursor {animation:point 4.6s ease-in-out infinite}
+  .verdict i,.chart i {animation:grow .65s ease-out backwards}
+  .verdict i {transform-origin:left;animation-name:fill}
+  .workbench[data-paused=true] :is(.list button,.code code,.verdict i,.chart i,.actor) {animation:none}
+  .workbench[data-playing=false] *, .workbench[data-playing=false] *::after,.workbench[data-playing=false] *::before {animation-play-state:paused!important}
+}
+@media(prefers-reduced-motion:reduce) {
+  .workbench *,.workbench *::before,.workbench *::after {animation:none!important}
+}
+@keyframes appear {from{opacity:0;transform:translateY(8px)}}
+@keyframes twinkle {0%,100%{transform:scale(.6) rotate(-10deg);opacity:.4}50%{transform:scale(1.15) rotate(12deg)}}
+@keyframes scan {0%,12%{opacity:0;top:-20%}25%,67%{opacity:1}82%,100%{opacity:0;top:100%}}
+@keyframes point {0%,100%{transform:translate(-25%,-250%)}45%,72%{transform:translate(-75%,0)}60%{transform:translate(-75%,0) scale(.76)}}
+@keyframes grow {from{transform:scaleY(.08)}}
+@keyframes fill {from{transform:scaleX(.04)}}
+@keyframes react {
+  0%,100% {translate:0 0;rotate:0deg}
+  20% {translate:0 3%;rotate:-3deg}
+  54% {translate:0 -9%;rotate:5deg}
+  84% {translate:0 1%;rotate:-1deg}
+}
