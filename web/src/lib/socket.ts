@@ -17,9 +17,11 @@ export function useHuntrSocket(workflowId?: string) {
   const [events, setEvents] = useState<LiveSocketEvent[]>([]);
 
   useEffect(() => {
-    const socket = io(API_BASE_URL, {
+    const proxied = process.env.NEXT_PUBLIC_ORBII_PROXY === "1";
+    const socket = io(API_BASE_URL || window.location.origin, {
       withCredentials: true,
-      transports: ["websocket", "polling"],
+      transports: proxied ? ["polling"] : ["websocket", "polling"],
+      ...(proxied ? { path: "/orbii-live", addTrailingSlash: false } : {}),
       reconnectionAttempts: 5,
     });
     socketRef.current = socket;

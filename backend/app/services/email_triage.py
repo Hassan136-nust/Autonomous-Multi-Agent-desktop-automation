@@ -10,13 +10,17 @@ Daily Email / Inbox Triage & Draft Replies Service
 from __future__ import annotations
 
 import email
+import hashlib
+from html.parser import HTMLParser
 import imaplib
 import json
 import os
 import re
 import smtplib
+import ssl
 import uuid
 from datetime import datetime, timezone
+from email.utils import parseaddr, make_msgid
 from email.message import EmailMessage
 from email.policy import default as default_email_policy
 from typing import Any, Dict, List, Optional
@@ -98,6 +102,39 @@ DEMO_INBOX_EMAILS: List[Dict[str, Any]] = [
 ]
 
 
+class _EmailText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.hidden = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"script", "style"}:
+            self.hidden += 1
+        if tag in {"div", "p", "li", "br"}:
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style"}:
+            self.hidden = max(0, self.hidden - 1)
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self.parts.append(data)
+
+
+def message_text(msg):
+    part = msg.get_body(preferencelist=("plain", "html"))
+    if not part:
+        return ""
+    content = part.get_content()
+    if part.get_content_type() == "text/html":
+        parser = _EmailText()
+        parser.feed(content)
+        return "".join(parser.parts).strip()
+    return content
+
+
 def _sanitize_untrusted_email(text: str) -> Dict[str, Any]:
     """Untrusted Content Shield (PDF Section 16): strips instruction-like text."""
     flagged = False
@@ -131,51 +168,19 @@ def _classify_email_deterministic(subject: str, sender: str, body: str) -> Dict[
 
 def _build_draft_reply(item: Dict[str, Any], tone: str = "professional") -> Dict[str, str]:
     """Generates a contextual reply draft for Urgent or Client emails."""
-    sender_first = (item.get("sender_name") or item.get("sender") or "there").split(" ")[0].split("@")[0]
-    subject = item.get("subject", "Your message")
+    display_name, address = parseaddr(item.get("sender", ""))
+    greeting = display_name or item.get("sender_name") or address
+    if "@" in greeting:
+        greeting = address.partition("@")[0]
+    sender_first = greeting.split()[0] if greeting else "there"
+    subject = item.get("subject") or "your message"
     re_subject = subject if subject.lower().startswith("re:") else f"Re: {subject}"
-    category = item.get("category", "Client")
-    body_lower = (item.get("sanitized_body") or "").lower()
-
-    if "timeout" in body_lower or "504" in body_lower:
-        core_msg = (
-            "We are checking our egress allow-list and gateway logs right now and will share "
-            "a status update within 30 minutes."
-        )
-    elif "checklist" in body_lower or "sign-off" in body_lower:
-        core_msg = (
-            "The compliance audit summary is ready for review. I am available for a quick 15-minute "
-            "sync before 2:00 PM to finalize sign-off."
-        )
-    elif "walkthrough" in body_lower or "thursday" in body_lower:
-        core_msg = (
-            "Thursday at 11:00 AM works well on our end. I will send over the calendar invite "
-            "and walkthrough agenda shortly."
-        )
-    elif category == "Urgent":
-        core_msg = (
-            "Thank you for flagging this urgently. I have prioritized this item and will follow up "
-            "with concrete next steps shortly."
-        )
-    else:
-        core_msg = (
-            "Thank you for your note. I have reviewed the details and will follow up with the "
-            "requested update."
-        )
-
     if tone == "concise":
-        reply_body = f"Hi {sender_first},\n\n{core_msg}\n\nBest,\nHassan"
+        reply_body = f'Thanks for the update on "{subject}".'
     elif tone == "friendly":
-        reply_body = (
-            f"Hi {sender_first},\n\nHope your day is going well! {core_msg}\n\n"
-            "Let me know if you need anything else in the meantime.\n\nWarm regards,\nHassan"
-        )
+        reply_body = f'Hi {sender_first},\n\nThanks for sharing the details about "{subject}"!'
     else:
-        reply_body = (
-            f"Dear {sender_first},\n\nThank you for reaching out. {core_msg}\n\n"
-            "Please let me know if any additional details are needed.\n\nBest regards,\nHassan"
-        )
-
+        reply_body = f'Dear {sender_first},\n\nThank you for your message about "{subject}".'
     return {"subject": re_subject, "body": reply_body}
 
 
@@ -184,8 +189,10 @@ class EmailTriageService:
 
     def __init__(self) -> None:
         self._runs: Dict[str, Dict[str, Any]] = {}
-        self._latest_run_id: Optional[str] = None
-        self._outbox_dir = os.path.join("C:\\D Data\\HCI\\workspace", "outbox")
+        self._latest_by_owner = {}
+        self._run_owners = {}
+        self._imap_history = {}
+        self._outbox_dir = os.path.join(os.path.dirname(mail_profile_store.store_path), "outbox")
         self._inbox_dir = os.path.join("C:\\D Data\\HCI\\workspace", "inbox")
 
     def get_env_imap_config(self, owner_key: str = "default") -> Optional[Dict[str, Any]]:
@@ -298,7 +305,8 @@ class EmailTriageService:
 
     def _load_local_folder_emails(self, folder_path: Optional[str] = None) -> List[Dict[str, Any]]:
         target_dir = folder_path or self._inbox_dir
-        os.makedirs(target_dir, exist_ok=True)
+        if not os.path.isdir(target_dir):
+            raise ValueError("Inbox folder does not exist.")
         loaded: List[Dict[str, Any]] = []
         for fname in sorted(os.listdir(target_dir)):
             fpath = os.path.join(target_dir, fname)
@@ -311,6 +319,7 @@ class EmailTriageService:
                     items = data if isinstance(data, list) else [data]
                     for idx, item in enumerate(items):
                         loaded.append({
+                            "thread_id": item.get("thread_id",""),
                             "id": item.get("id") or f"{fname}-{idx}",
                             "sender": item.get("sender", "unknown@local.inbox"),
                             "sender_name": item.get("sender_name", item.get("sender", "Local Sender")),
@@ -324,15 +333,17 @@ class EmailTriageService:
                 try:
                     with open(fpath, "rb") as f:
                         msg = email.message_from_binary_file(f, policy=default_email_policy)
-                    body_part = msg.get_body(preferencelist=("plain", "html"))
-                    body_text = body_part.get_content() if body_part else ""
+                    body_text = message_text(msg)
                     loaded.append({
+                        "message_id": str(msg.get("Message-ID") or ""),
+                    "reply_to": str(msg.get("Reply-To") or msg.get("From") or ""),
+                    "thread_id": (str(msg.get("References") or msg.get("In-Reply-To") or msg.get("Message-ID") or "").split() or [""])[0],
                         "id": f"eml-{fname}",
                         "sender": str(msg.get("From", "unknown@local.inbox")),
                         "sender_name": str(msg.get("From", "Local EML")),
                         "subject": str(msg.get("Subject", fname)),
                         "received_at": str(msg.get("Date", "Local EML")),
-                        "body": str(body_text)[:2000],
+                        "body": str(body_text)[:16000],
                     })
                 except Exception:
                     continue
@@ -364,9 +375,12 @@ class EmailTriageService:
         loaded: List[Dict[str, Any]] = []
         with imaplib.IMAP4_SSL(host, port, timeout=12) as client:
             client.login(user, password)
-            client.select(mailbox, readonly=True)
+            if client.select(mailbox, readonly=True)[0] != "OK":
+                raise ValueError("Mailbox could not be opened.")
             status, data = client.search(None, "ALL")
-            if status != "OK" or not data or not data[0]:
+            if status != "OK":
+                raise ValueError("Mailbox search failed.")
+            if not data or not data[0]:
                 return []
             ids = data[0].split()[-limit:]
             for msg_id in reversed(ids):
@@ -377,15 +391,17 @@ class EmailTriageService:
                 if not isinstance(raw_bytes, (bytes, bytearray)):
                     continue
                 msg = email.message_from_bytes(raw_bytes, policy=default_email_policy)
-                body_part = msg.get_body(preferencelist=("plain", "html"))
-                body_text = body_part.get_content() if body_part else ""
+                body_text = message_text(msg)
                 loaded.append({
-                    "id": f"imap-{msg_id.decode(errors='ignore')}",
+                    "message_id": str(msg.get("Message-ID") or ""),
+                    "reply_to": str(msg.get("Reply-To") or msg.get("From") or ""),
+                    "thread_id": (str(msg.get("References") or msg.get("In-Reply-To") or msg.get("Message-ID") or "").split() or [""])[0],
+                    "id": str(msg.get("Message-ID") or hashlib.sha256(raw_bytes).hexdigest()),
                     "sender": str(msg.get("From", "")),
                     "sender_name": str(msg.get("From", "")),
                     "subject": str(msg.get("Subject", "(No Subject)")),
                     "received_at": str(msg.get("Date", "")),
-                    "body": str(body_text)[:2000],
+                    "body": str(body_text)[:16000],
                 })
         return loaded
 
@@ -398,7 +414,7 @@ class EmailTriageService:
         imap_config: Optional[Dict[str, Any]] = None,
         owner_key: str = "default",
     ) -> Dict[str, Any]:
-        run_id = f"triage-{uuid.uuid4().hex[:8]}"
+        run_id = f"triage-{uuid.uuid4().hex}"
         wf_state: WorkflowState = chief_of_staff.create_workflow(
             mode="chief_of_staff",
             goal=f"Daily Email Inbox Triage & Draft Replies ({source_mode})",
@@ -406,16 +422,18 @@ class EmailTriageService:
         cost_governor.init_workflow(wf_state.workflow_id, max_tokens=12000, max_duration_sec=90)
 
         # 1. Fetch emails
+        previous_ids = set()
         if source_mode == "imap":
             resolved_imap = imap_config or self.get_env_imap_config(owner_key)
             if not resolved_imap:
                 raise ValueError("No saved email/IMAP account found for this user. Save your email settings first.")
             raw_emails = self._load_imap_emails(resolved_imap)
+            mailbox_key = (owner_key, resolved_imap["host"], resolved_imap["username"], resolved_imap.get("mailbox","INBOX"))
+            previous_ids = self._imap_history.setdefault(mailbox_key,set())
         elif source_mode == "local_folder":
             raw_emails = self._load_local_folder_emails(folder_path)
             if not raw_emails:
-                raw_emails = [dict(e) for e in DEMO_INBOX_EMAILS]
-                source_mode = "demo_fallback"
+                raise ValueError("No readable messages found in the selected files.")
         else:
             raw_emails = [dict(e) for e in DEMO_INBOX_EMAILS]
 
@@ -443,13 +461,13 @@ class EmailTriageService:
         # 4. Draft replies for Urgent & Client emails (Tier-2 Drafting)
         drafts: List[Dict[str, Any]] = []
         for m in emails:
-            if m["category"] in ("Urgent", "Client"):
+            if m["category"] in ("Urgent", "Client") and not m["injection_detected"] and (source_mode != "imap" or m["id"] not in previous_ids):
                 draft_content = _build_draft_reply(m, tone=tone)
                 drafts.append({
-                    "draft_id": f"draft-{uuid.uuid4().hex[:6]}",
+                    "draft_id": f"draft-{uuid.uuid4().hex}",
                     "email_id": m["id"],
                     "category": m["category"],
-                    "to_email": m["sender"],
+                    "to_email": m.get("reply_to") or m["sender"],
                     "recipient_name": m.get("sender_name", m["sender"]),
                     "subject": draft_content["subject"],
                     "body": draft_content["body"],
@@ -499,7 +517,7 @@ class EmailTriageService:
                 "action_type": "send_email_replies",
                 "triage_run_id": run_id,
                 "assigned_agent": AgentRole.EXECUTION.value,
-                "description": f"Send {len(drafts)} drafted email reply(ies) ({', '.join(d['to_email'] for d in drafts[:3])})",
+                "description": f"Send {len(drafts)} drafted email reply(ies)",
                 "operation": "network_post",
                 "target": "smtp://send_email",
                 "risk_level": verdict["risk_level"],
@@ -510,7 +528,7 @@ class EmailTriageService:
                 "what_if_preview": verdict.get("what_if_preview"),
             }
         wf_state.artifacts["email_triage_run_id"] = run_id
-        wf_state.artifacts["briefing_bullets"] = briefing_bullets
+
 
         audit_ledger.append(
             wf_state.workflow_id,
@@ -526,6 +544,9 @@ class EmailTriageService:
                 "tier1_routing": tier1_stats,
             },
         )
+
+        if source_mode == "imap":
+            previous_ids.update(m["id"] for m in raw_emails)
 
         await event_bus.emit_event(
             "risk.scored",
@@ -571,16 +592,21 @@ class EmailTriageService:
             "status": wf_state.status,
         }
         self._runs[run_id] = run_record
-        self._latest_run_id = run_id
+        self._latest_by_owner[owner_key] = run_id
+        self._run_owners[run_id] = owner_key
         return run_record
 
-    def get_latest_run(self) -> Optional[Dict[str, Any]]:
-        if not self._latest_run_id:
-            return None
-        return self._runs.get(self._latest_run_id)
+    def get_latest_run(self, owner_key):
+        return self._runs.get(self._latest_by_owner.get(owner_key))
 
-    def get_run(self, run_id: str) -> Optional[Dict[str, Any]]:
-        return self._runs.get(run_id)
+    def history(self, owner_key):
+        return [dict(run_id=key, created_at=self._runs[key]["created_at"], source_mode=self._runs[key]["source_mode"])
+                for key in reversed(self._runs) if self._run_owners[key] == owner_key]
+
+    def owned_run(self, run_id, owner_key):
+        if self._run_owners.get(run_id) != owner_key:
+            raise KeyError("Triage run not found")
+        return self._runs[run_id]
 
     def modify_draft(
         self,
@@ -590,14 +616,17 @@ class EmailTriageService:
         body: Optional[str] = None,
         tone: Optional[str] = None,
         to_email: Optional[str] = None,
+        owner_key: str = "default",
     ) -> Dict[str, Any]:
-        run = self._runs.get(run_id)
+        run = self.owned_run(run_id, owner_key)
         if not run:
             raise KeyError("Triage run not found")
 
         draft = next((d for d in run["drafts"] if d["draft_id"] == draft_id), None)
         if not draft:
             raise KeyError("Draft not found")
+        if draft["status"] != "awaiting_approval":
+            raise ValueError("This draft has already been resolved.")
 
         if tone and tone in ("professional", "concise", "friendly") and not body:
             source_email = next((e for e in run["emails"] if e["id"] == draft["email_id"]), None)
@@ -618,7 +647,7 @@ class EmailTriageService:
             run["workflow_id"],
             "email_triage.draft_modified",
             "human_governor",
-            {"run_id": run_id, "draft_id": draft_id, "to_email": draft["to_email"], "tone": draft["tone"]},
+            {"run_id": run_id, "draft_id": draft_id, "tone": draft["tone"]},
         )
         return draft
 
@@ -635,41 +664,53 @@ class EmailTriageService:
         if decision not in ("approved", "rejected"):
             raise ValueError("Decision must be 'approved' or 'rejected'")
 
-        run = self._runs.get(run_id)
+        run = self.owned_run(run_id, owner_key)
         if not run:
             raise KeyError("Triage run not found")
 
         draft = next((d for d in run["drafts"] if d["draft_id"] == draft_id), None)
         if not draft:
             raise KeyError("Draft not found")
+        if draft["status"] != "awaiting_approval":
+            raise ValueError("This draft has already been resolved.")
 
         delivery_mode = "rejected"
         receipt_path: Optional[str] = None
 
         if decision == "approved":
-            earned_autonomy.record_outcome(AgentRole.EXECUTION.value, "network_post", "success")
-            resolved_smtp = smtp_config or (self.get_env_smtp_config(owner_key) if use_real_smtp else None)
+
+            resolved_smtp = (smtp_config or self.get_env_smtp_config(owner_key)) if use_real_smtp else None
+            if use_real_smtp and not all((resolved_smtp or {}).get(key) for key in ("host","username","password")):
+                raise ValueError("Configure SMTP before sending.")
             if resolved_smtp and resolved_smtp.get("host") and resolved_smtp.get("username") and resolved_smtp.get("password"):
                 msg = EmailMessage()
                 msg["From"] = resolved_smtp.get("from_header") or resolved_smtp["username"]
                 msg["To"] = draft["to_email"]
                 msg["Subject"] = draft["subject"]
+                msg["Message-ID"] = make_msgid(idstring=draft_id)
+                original = next((m for m in run["emails"] if m["id"] == draft["email_id"]), {})
+                parent_id = original.get("message_id")
+                if parent_id:
+                    msg["In-Reply-To"] = parent_id
+                    msg["References"] = " ".join(dict.fromkeys(filter(None, (original.get("thread_id"),parent_id))))
                 msg.set_content(draft["body"])
                 port = int(resolved_smtp.get("port") or 465)
-                secure = resolved_smtp.get("secure", True)
+                secure = resolved_smtp.get("secure", port == 465)
                 if secure or port == 465:
-                    with smtplib.SMTP_SSL(resolved_smtp["host"], port, timeout=15) as server:
+                    with smtplib.SMTP_SSL(resolved_smtp["host"], port, timeout=15, context=ssl.create_default_context()) as server:
                         server.login(resolved_smtp["username"], resolved_smtp["password"])
                         server.send_message(msg)
                 else:
                     with smtplib.SMTP(resolved_smtp["host"], port, timeout=15) as server:
-                        server.starttls()
+                        server.starttls(context=ssl.create_default_context())
                         server.login(resolved_smtp["username"], resolved_smtp["password"])
                         server.send_message(msg)
                 delivery_mode = "smtp_sent"
+                earned_autonomy.record_outcome(AgentRole.EXECUTION.value, "network_post", "success")
             else:
                 os.makedirs(self._outbox_dir, exist_ok=True)
-                receipt_path = os.path.join(self._outbox_dir, f"{draft_id}.json")
+                receipt_path = os.path.join(self._outbox_dir, hashlib.sha256(owner_key.encode()).hexdigest(), f"{draft_id}.json")
+                os.makedirs(os.path.dirname(receipt_path), exist_ok=True)
                 with open(receipt_path, "w", encoding="utf-8") as f:
                     json.dump(
                         {
@@ -685,7 +726,7 @@ class EmailTriageService:
                     )
                 delivery_mode = "sandbox_outbox"
 
-            draft["status"] = "sent"
+            draft["status"] = "sent" if delivery_mode == "smtp_sent" else "saved"
             draft["delivery_mode"] = delivery_mode
             draft["receipt_path"] = receipt_path
         else:
@@ -700,7 +741,6 @@ class EmailTriageService:
             {
                 "run_id": run_id,
                 "draft_id": draft_id,
-                "to_email": draft["to_email"],
                 "delivery_mode": delivery_mode,
                 "reason": reason,
             },

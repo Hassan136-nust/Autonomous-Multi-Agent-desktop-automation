@@ -21,12 +21,13 @@ class Message(BaseModel):
 
 
 class Thread(BaseModel):
-    messages: list[Message] = Field(min_length=1,max_length=20)
+    messages: list[Message] = Field(min_length=1,max_length=30)
 
 
 @router.post("/brief")
 def prepare(thread: Thread):
-    agenda, questions, commitments = [], [], []
+    agenda, questions, commitments, updates = [], [], [], []
+    decisions = []
     seen = set()
     for msg in thread.messages:
         screen("\n".join((msg.subject,msg.sender,msg.body)),"The selected email")
@@ -35,13 +36,16 @@ def prepare(thread: Thread):
             text=text.strip()
             if not text or text.casefold() in seen: continue
             if text==subject: bucket=agenda
+            elif text.startswith(">"): continue
             elif "?" in text: bucket=questions
+            elif re.search(r"\b(?:agreed|confirmed|rescheduled|works better|works for me|let['’]s meet)\b",text,re.I): bucket=decisions
             elif re.search(r"\b(?:I|we)(?:['’]ll| will)\b|\b(?:promised|agreed to|will send|will share)\b",text,re.I): bucket=commitments
             elif re.search(r"\b(?:discuss|review|decide|agenda|align|confirm)\b",text,re.I): bucket=agenda
+            elif not text.startswith(">"): bucket=updates
             else: continue
             seen.add(text.casefold())
             bucket.append(dict(text=text,source=msg.id,sender=msg.sender))
-    return dict(agenda=agenda,questions=questions,commitments=commitments)
+    return dict(agenda=agenda,questions=questions,commitments=commitments,decisions=decisions[::-1],updates=updates[::-1])
 
 
 class CalendarDraft(BaseModel):

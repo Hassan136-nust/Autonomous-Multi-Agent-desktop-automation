@@ -40,7 +40,13 @@ class SmtpConfig(BaseModel):
     password: str
 
 
+class InboxFile(BaseModel):
+    name: str = Field(max_length=240)
+    content: str = Field(max_length=250000)
+
+
 class RunTriageRequest(BaseModel):
+    files: list[InboxFile] = Field(default_factory=list, max_length=30)
     source_mode: str = Field(default="demo", description="demo | local_folder | imap")
     tone: str = Field(default="professional", description="professional | concise | friendly")
     folder_path: Optional[str] = None
@@ -73,9 +79,10 @@ class DecideDraftRequest(BaseModel):
 async def get_triage_status(session=Depends(get_current_user)):
     owner_key = session["user"]["email"]
     return {
-        "scheduler": daily_scheduler.get_status(),
+        "scheduler": daily_scheduler.account(owner_key).get_status(),
         "mail_config": email_triage_service.get_mail_config_status(owner_key),
-        "latest_run": email_triage_service.get_latest_run(),
+        "history": email_triage_service.history(owner_key),
+        "latest_run": email_triage_service.get_latest_run(owner_key),
     }
 
 
@@ -113,14 +120,25 @@ async def run_email_triage(req: RunTriageRequest, session=Depends(get_current_us
     if req.tone not in ("professional", "concise", "friendly"):
         raise HTTPException(status_code=400, detail="tone must be 'professional', 'concise', or 'friendly'")
     try:
-        run_record = await email_triage_service.run_triage(
-            source_mode=req.source_mode,
-            tone=req.tone,
-            trigger_source="manual",
-            folder_path=req.folder_path,
-            imap_config=req.imap_config.model_dump() if req.imap_config else None,
-            owner_key=owner_key,
-        )
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as folder:
+            if req.source_mode == "local_folder":
+                if not req.files:
+                    raise ValueError("Choose email files to import.")
+                for index, item in enumerate(req.files):
+                    suffix = Path(item.name).suffix.lower()
+                    if suffix not in {".eml", ".txt", ".json"}:
+                        raise ValueError("Choose EML, TXT or JSON files.")
+                    Path(folder, f"{index}{suffix}").write_text(item.content, encoding="utf8")
+            run_record = await email_triage_service.run_triage(
+                source_mode=req.source_mode,
+                tone=req.tone,
+                trigger_source="manual",
+                folder_path=folder,
+                imap_config=req.imap_config.model_dump() if req.imap_config else None,
+                owner_key=owner_key,
+            )
         return run_record
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -132,7 +150,11 @@ async def run_email_triage(req: RunTriageRequest, session=Depends(get_current_us
 async def configure_schedule(req: ScheduleConfigRequest, session=Depends(get_current_user)):
     owner_key = session["user"]["email"]
     try:
-        return daily_scheduler.configure(
+        if req.enabled and req.source_mode == "local_folder" and req.schedule_type != "manual":
+            raise ValueError("Uploaded files are processed once. Select IMAP for scheduled inbox checks.")
+        schedule = daily_scheduler.account(owner_key)
+        await schedule.start()
+        return schedule.configure(
             enabled=req.enabled,
             schedule_type=req.schedule_type,
             source_mode=req.source_mode,
@@ -145,7 +167,7 @@ async def configure_schedule(req: ScheduleConfigRequest, session=Depends(get_cur
 
 
 @router.post("/runs/{run_id}/drafts/{draft_id}/modify")
-async def modify_draft(run_id: str, draft_id: str, req: ModifyDraftRequest):
+async def modify_draft(run_id: str, draft_id: str, req: ModifyDraftRequest, session=Depends(get_current_user)):
     try:
         updated = email_triage_service.modify_draft(
             run_id=run_id,
@@ -154,8 +176,11 @@ async def modify_draft(run_id: str, draft_id: str, req: ModifyDraftRequest):
             body=req.body,
             tone=req.tone,
             to_email=req.to_email,
+            owner_key=session["user"]["email"],
         )
         return {"draft": updated}
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
@@ -179,3 +204,36 @@ async def decide_draft(run_id: str, draft_id: str, req: DecideDraftRequest, sess
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Draft decision failed: {exc}")
+
+@router.get("/runs/{run_id}/thread")
+async def get_thread(run_id: str, message_id: str, session=Depends(get_current_user)):
+    from datetime import datetime
+    from email.utils import parsedate_to_datetime
+    try:
+        run = email_triage_service.owned_run(run_id, session["user"]["email"])
+        messages = [m for m in run["emails"] if not m["injection_detected"]]
+        selected = next(m for m in messages if m["id"] == message_id)
+    except (KeyError, StopIteration):
+        raise HTTPException(404, "Message unavailable.")
+    def related(m):
+        return m["id"] == message_id or (bool(selected.get("thread_id")) and selected["thread_id"] == m.get("thread_id"))
+
+    def timestamp(m):
+        date = m.get("received_at", "")
+        try:
+            return parsedate_to_datetime(date).timestamp()
+        except (TypeError, ValueError, OverflowError):
+            try:
+                return datetime.fromisoformat(date).timestamp()
+            except (TypeError, ValueError, OverflowError):
+                return 0
+    thread = sorted(filter(related, messages), key=timestamp)
+    return [dict(id=m["id"], subject=m["subject"], sender=m["sender"],
+                 body=m["sanitized_body"], received_at=m.get("received_at")) for m in thread]
+
+@router.get("/runs/{run_id}")
+async def read_run(run_id: str, session=Depends(get_current_user)):
+    try:
+        return email_triage_service.owned_run(run_id, session["user"]["email"])
+    except KeyError:
+        raise HTTPException(404, "Run unavailable.")

@@ -139,4 +139,22 @@ class DailyAutomationScheduler:
             self._task = None
 
 
-daily_scheduler = DailyAutomationScheduler()
+class MailSchedules:
+    def __init__(self):
+        self.accounts = {}
+
+    def account(self, owner):
+        if owner not in self.accounts:
+            self.accounts[owner] = DailyAutomationScheduler()
+        return self.accounts[owner]
+
+    async def start(self):
+        for schedule in self.accounts.values():
+            await schedule.start()
+
+    async def stop(self):
+        for schedule in list(self.accounts.values()):
+            await schedule.stop()
+
+
+daily_scheduler = MailSchedules()

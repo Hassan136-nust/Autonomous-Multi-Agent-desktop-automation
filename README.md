@@ -4,6 +4,8 @@
 
 # Orbii
 
+[Deploy Orbii on Vercel and Render](DEPLOYMENT.md)
+
 **Give a crew of animated agents a task. See what they propose. Decide what happens next.**
 
 [Get started](#get-started) · [Meet the crew](#meet-the-crew) · [Explore the app](#explore-the-app) · [Gesture controls](#gesture-controls) · [Architecture](#architecture) · [Testing](#testing)

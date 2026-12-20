@@ -12,7 +12,12 @@ from sqlalchemy.pool import NullPool
 
 from app.config import settings
 
-is_sqlite = "sqlite" in settings.DATABASE_URL
+database_url = settings.DATABASE_URL
+for prefix in ("postgres://", "postgresql://"):
+    if database_url.startswith(prefix):
+        database_url = "postgresql+asyncpg://" + database_url[len(prefix):]
+        break
+is_sqlite = database_url.startswith("sqlite")
 if is_sqlite:
     os.makedirs("./data", exist_ok=True)
 
@@ -23,7 +28,7 @@ connect_args = (
 )
 
 engine = create_async_engine(
-    settings.DATABASE_URL,
+    database_url,
     echo=settings.DEBUG,
     future=True,
     poolclass=None if ":memory:" in settings.DATABASE_URL else NullPool,

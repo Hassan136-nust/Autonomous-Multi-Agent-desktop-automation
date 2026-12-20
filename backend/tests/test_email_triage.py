@@ -11,6 +11,8 @@ from app.services.mail_profiles import mail_profile_store
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(mail_profile_store, "store_path", str(tmp_path / "profiles.json"))
+    from app.services.email_triage import email_triage_service
+    monkeypatch.setattr(email_triage_service, "_outbox_dir", str(tmp_path / "outbox"))
     with TestClient(app) as actor:
         actor.post("/api/v1/auth/register", json={
             "email": f"{uuid4().hex}@example.org", "password": uuid4().hex,
@@ -59,7 +61,7 @@ def test_email_triage_end_to_end_hitl_flow(client):
     )
     assert app_res.status_code == 200, app_res.text
     app_data = app_res.json()
-    assert app_data["draft"]["status"] == "sent"
+    assert app_data["draft"]["status"] == "saved"
     assert app_data["draft"]["delivery_mode"] == "sandbox_outbox"
     assert os.path.exists(app_data["draft"]["receipt_path"])
 
@@ -186,3 +188,66 @@ def test_per_user_mail_profile_save_persist_and_edit(client):
     assert del_res.json()["deleted"] is True
     client.cookies.clear()
 
+
+
+def test_import_to_meeting_calendar_and_delivery(client, monkeypatch):
+    from tests.operator_session import register_operator
+    from unittest.mock import MagicMock
+    from app.services.email_triage import email_triage_service
+
+    root = "/api/v1/email-triage"
+    def mail(name, headers, body):
+        return {"name":name+".eml","content":headers+"\n\n"+body}
+    thread = [
+        mail("reply","From: B <b@example.org>\nSubject: New time\nMessage-ID: <b>\nReferences: <a>\nDate: Mon, 7 Dec 2026 12:00:00 +0000",
+             "Friday at 10 is confirmed. I will send the notes."),
+        mail("first","From: A <a@example.org>\nSubject: Review\nMessage-ID: <a>\nDate: Mon, 7 Dec 2026 09:00:00 +0000",
+             "Can we meet on Thursday?"),
+        mail("other","From: C <c@example.org>\nSubject: Review\nMessage-ID: <c>","Unrelated project."),
+    ]
+    run = client.post(root+"/run",json={"source_mode":"local_folder","files":thread}).raise_for_status().json()
+    draft=run["drafts"][0]
+    decision=f"{root}/runs/{run['run_id']}/drafts/{draft['draft_id']}"
+    url=f"{root}/runs/{run['run_id']}/thread"
+    params={"message_id":run["emails"][0]["id"]}
+    entries=client.get(url,params=params).raise_for_status().json()
+    assert [e["subject"] for e in entries]==["Review","New time"]
+    brief=client.post("/api/v1/meeting-prep/brief",json={"messages":entries}).raise_for_status().json()
+    assert brief["decisions"][0]["source"]==entries[-1]["id"]
+    assert brief["commitments"][0]["text"]=="I will send the notes."
+    event=client.post("/api/v1/meeting-prep/calendar",json={"title":"Review","description":brief["decisions"][0]["text"],"starts":"2026-12-11T10:00:00+05:00","minutes":30}).raise_for_status()
+    assert "DTSTART:20261211T050000Z" in event.text and "Friday at 10 is confirmed." in event.text
+    client.post(root+"/schedule",json={"enabled":True,"schedule_type":"every_2h"}).raise_for_status()
+    other=TestClient(app)
+    assert other.post(decision+"/modify",json={"body":"changed"}).status_code==401
+    register_operator(other)
+    state=other.get(root+"/status").json()
+    assert state["latest_run"] is None and not state["scheduler"]["enabled"]
+    assert other.get(url,params=params).status_code==404
+    for action,body in [("modify",{"body":"changed"}),("decide",{"decision":"approved"})]:
+        assert other.post(decision+"/"+action,json=body).status_code==404
+    approve={"decision":"approved","use_real_smtp":True}
+    assert client.post(decision+"/decide",json=approve).status_code==400
+    transport=MagicMock()
+    monkeypatch.setattr("smtplib.SMTP_SSL",transport)
+    monkeypatch.setattr(email_triage_service,"get_env_smtp_config",lambda owner:dict(host="mail.test",username="owner@test.invalid",password="test"))
+    server=transport.return_value.__enter__.return_value
+    server.login.side_effect=OSError("test transport offline")
+    assert client.post(decision+"/decide",json=approve).status_code==500
+    server.login.side_effect=None
+    assert client.post(decision+"/decide",json=approve).raise_for_status().json()["draft"]["status"]=="sent"
+    assert client.post(decision+"/decide",json=approve).status_code>=400
+    server.send_message.assert_called_once()
+
+
+def test_repeated_imap_sync_and_empty_import(client,monkeypatch):
+    from app.services.email_triage import email_triage_service
+    root="/api/v1/email-triage/run"
+    assert client.post(root,json={"source_mode":"local_folder","files":[]}).status_code==400
+    emails=[dict(id="<unique@test.invalid>",sender="a@test.invalid",subject="Meeting",body="Thursday?",sender_name="Alice")]
+    monkeypatch.setattr(email_triage_service,"_load_imap_emails",lambda config:emails)
+    config=dict(host="example.invalid",username="test",password="test")
+    first=client.post(root,json={"source_mode":"imap","imap_config":config}).raise_for_status().json()
+    assert len(first["drafts"])==1 and "11:00" not in first["drafts"][0]["body"]
+    second=client.post(root,json={"source_mode":"imap","imap_config":config}).raise_for_status().json()
+    assert not second["drafts"] and second["emails"][0]["id"]==emails[0]["id"]

@@ -7,18 +7,33 @@ import { API_BASE_URL,apiFetch } from "@/lib/api";
 
 type Message={id:string;subject:string;sender:string;body:string};
 type Point={text:string;source:string;sender:string};
-type Brief={agenda:Point[];questions:Point[];commitments:Point[]};
-const groups=[["agenda","Agenda"],["questions","Open questions"],["commitments","Follow-ups"]] as const;
+type Brief={decisions:Point[];updates:Point[];agenda:Point[];questions:Point[];commitments:Point[]};
+const groups=[["decisions","Scheduling replies and decisions (latest first)"],["updates","Thread updates (latest first)"],["agenda","Agenda"],["questions","Open questions"],["commitments","Follow-ups"]] as const;
 export default function MeetingPrep(){
   const [messages,setMessages]=useState<Message[]>([]),[chosen,setChosen]=useState<string[]>([]);
   const [brief,setBrief]=useState<Brief>(),[title,setTitle]=useState(""),[description,setDescription]=useState("");
   const [starts,setStarts]=useState(""),[minutes,setMinutes]=useState(30),[activity,setActivity]=useState(""),[error,setError]=useState("");
   const busy = Boolean(activity);
-  useEffect(()=>{try{
-    const m:Message[]=JSON.parse(sessionStorage.getItem("orrery:meeting-input")||"[]");
-    sessionStorage.removeItem("orrery:meeting-input");
-    if(m.length){setMessages(m);setChosen([m[0].id]);setTitle(m[0].subject);}
-  }catch{setError("Choose the source message again in Email Triage.");}},[]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    async function restore(){
+      const raw=sessionStorage.getItem("orrery:meeting-input");
+      if(!raw)return;
+      const ref=JSON.parse(raw);
+      if(!ref.run || !ref.message)return;
+      const thread=await apiFetch<Message[]>("/api/v1/email-triage/runs/"+encodeURIComponent(ref.run)+"/thread?message_id="+encodeURIComponent(ref.message),{signal:controller.signal});
+      if(controller.signal.aborted || !thread.length)return;
+      const ids:string[]=ref.chosen??thread.map(m=>m.id);
+      setMessages(thread);setChosen(ids);setTitle(ref.title??thread[0].subject);setDescription(ref.description??"");setStarts(ref.starts??"");setMinutes(ref.minutes??30);setBrief(ref.brief);
+    }
+    void restore().catch(()=>{if(!controller.signal.aborted)setError("Open the message again from your inbox.")});
+    return ()=>controller.abort();
+  },[]);
+  useEffect(()=>{
+    if(!messages.length)return;
+    const raw=sessionStorage.getItem("orrery:meeting-input");
+    if(raw){const ref=JSON.parse(raw);sessionStorage.setItem("orrery:meeting-input",JSON.stringify({...ref,title,chosen,description,starts,minutes,brief}));}
+  },[messages,title,chosen,description,starts,minutes,brief]);
   async function prepare(){
     setActivity("Preparing brief");setError("");
     try{

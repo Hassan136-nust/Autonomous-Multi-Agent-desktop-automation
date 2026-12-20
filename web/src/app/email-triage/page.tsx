@@ -50,7 +50,7 @@ interface TriageDraft {
   subject: string;
   body: string;
   tone: string;
-  status: "awaiting_approval" | "sent" | "rejected";
+  status: "awaiting_approval" | "saved" | "sent" | "rejected";
   risk_level: string;
   risk_score: number;
   delivery_mode?: string;
@@ -125,7 +125,7 @@ export default function EmailTriagePage() {
   });
   const [mailConfig, setMailConfig] = useState<MailConfigStatus | null>(null);
   const [customTime, setCustomTime] = useState("09:00");
-  const [useRealSmtp, setUseRealSmtp] = useState(true);
+  const [useRealSmtp, setUseRealSmtp] = useState(false);
   const [isEditingAccount, setIsEditingAccount] = useState(false);
   const [savingAccount, setSavingAccount] = useState(false);
   const [showAcctPass, setShowAcctPass] = useState(false);
@@ -137,6 +137,9 @@ export default function EmailTriagePage() {
   const [run, setRun] = useState<TriageRun | null>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
+  type RunSummary = Pick<TriageRun,"run_id"|"created_at"|"source_mode">;
+  const [history,setHistory]=useState<RunSummary[]>([]);
+  const [inboxFiles,setInboxFiles]=useState<File[]>([]);
   const [sourceMode, setSourceMode] = useState<"demo" | "local_folder" | "imap">("demo");
   const [defaultTone, setDefaultTone] = useState<"professional" | "concise" | "friendly">("professional");
   const [activeCategory, setActiveCategory] = useState<string>("All");
@@ -158,6 +161,7 @@ export default function EmailTriagePage() {
       const res = await apiFetch<{
         scheduler: SchedulerState;
         mail_config?: MailConfigStatus;
+        history:RunSummary[];
         latest_run: TriageRun | null;
       }>("/api/v1/email-triage/status");
       if (res.scheduler) {
@@ -177,6 +181,7 @@ export default function EmailTriagePage() {
           setIsEditingAccount(true);
         }
       }
+      setHistory(res.history);
       setRun(res.latest_run || null);
     } catch {
       // Backend might still be starting
@@ -231,6 +236,10 @@ export default function EmailTriagePage() {
         source_mode: sourceMode,
         tone: defaultTone,
       };
+      if(sourceMode==="local_folder"){
+        if(!inboxFiles.length || inboxFiles.length>30 || inboxFiles.some(f=>f.size>250000))throw new Error("Choose 1 to 30 email files, up to 250 KB each.");
+        payload.files=await Promise.all(inboxFiles.map(async f=>({name:f.name,content:await f.text()})));
+      }
       if (sourceMode === "imap" && !mailConfig?.imap_configured) {
         payload.imap_config = {
           host: imapHost || acctImapHost || "imap.gmail.com",
@@ -244,6 +253,7 @@ export default function EmailTriagePage() {
         method: "POST",
         body: JSON.stringify(payload),
       });
+      setHistory(prev=>[res,...prev]);
       setRun(res);
       toast.success(`Inbox triaged: ${res.emails.length} emails, ${res.drafts.length} drafts awaiting approval`);
     } catch (err: any) {
@@ -387,7 +397,7 @@ export default function EmailTriagePage() {
           method: "POST",
           body: JSON.stringify({
             decision,
-            use_real_smtp: decision === "approved" && useRealSmtp,
+            use_real_smtp: decision === "approved" && useRealSmtp && Boolean(mailConfig?.smtp_configured),
             reason: decision === "approved" ? "Human approved in Email Triage" : "Rejected by operator",
           }),
         }
@@ -399,7 +409,7 @@ export default function EmailTriagePage() {
       });
       toast.success(
         decision === "approved"
-          ? `Approved & dispatched (${res.draft.delivery_mode || "sandbox_outbox"})`
+          ? `${res.draft.status==="sent"?"Accepted by SMTP":"Saved to outbox"}`
           : "Draft rejected — external send blocked"
       );
     } catch (err: any) {
@@ -437,6 +447,11 @@ export default function EmailTriagePage() {
           </header>
         </div>
           <div className="flex flex-wrap items-center gap-2">
+            {history.length>1 && <label>Inbox run <select disabled={running||!!busyDraftId} value={run?.run_id??""} onChange={async e=>{
+              setRunning(true);
+              try{setRun(await apiFetch<TriageRun>("/api/v1/email-triage/runs/"+e.target.value));setEditingDraftId(null);}
+              catch{toast.error("Could not load this inbox run.");}finally{setRunning(false);}
+            }}>{history.map(item=><option key={item.run_id} value={item.run_id}>{new Date(item.created_at).toLocaleString()} · {item.source_mode}</option>)}</select></label>}
             <button
               onClick={loadStatus}
               className="px-3.5 py-2 rounded-xl bg-white/80 hover:bg-white border border-slate-200 text-sm font-medium flex items-center gap-2 cursor-pointer"
@@ -535,7 +550,7 @@ export default function EmailTriagePage() {
                     : "Live IMAP Mailbox"}
                 </option>
                 <option value="demo">Demo Daily Inbox (5 sample emails)</option>
-                <option value="local_folder">Local Folder (workspace/inbox/*.eml)</option>
+                <option value="local_folder">Import local email files</option>
               </select>
               <select
                 value={defaultTone}
@@ -547,6 +562,7 @@ export default function EmailTriagePage() {
                 <option value="friendly">Friendly</option>
               </select>
             </div>
+            {sourceMode==="local_folder" && <label>Email files <input type="file" multiple accept=".eml,.txt,.json" onChange={e=>setInboxFiles(Array.from(e.target.files||[]))}/></label>}
             <p className="text-xs text-slate-500">
               {sourceMode === "imap" && mailConfig?.imap_configured
                 ? `Using saved account: ${mailConfig.configured_email}`
@@ -813,10 +829,8 @@ export default function EmailTriagePage() {
                       </div>
                       <p className="text-xs text-slate-600 whitespace-pre-line">{em.sanitized_body}</p>
                       {!em.injection_detected && <button className="text-xs font-semibold text-purple-800" onClick={()=>{
-                        const subject=(s:string)=>s.replace(/^(?:(?:re|fw|fwd):\s*)+/i,"").trim().toLowerCase();
-                        const candidates=[em,...run.emails.filter(m=>m.id!==em.id && !m.injection_detected && subject(m.subject)===subject(em.subject))].slice(0,20);
                         try {
-                          sessionStorage.setItem("orrery:meeting-input",JSON.stringify(candidates.map(m=>({id:m.id,subject:m.subject,sender:m.sender,body:m.sanitized_body}))));
+                          sessionStorage.setItem("orrery:meeting-input",JSON.stringify({run:run.run_id,message:em.id}));
                           window.location.assign("/meeting-prep");
                         } catch {toast.error("The selected messages could not be opened in this tab.");}
                       }}>Prepare meeting ↗</button>}
@@ -896,7 +910,7 @@ export default function EmailTriagePage() {
                           >
                             {draft.status === "sent"
                               ? `SENT (${draft.delivery_mode || "outbox"})`
-                              : draft.status === "rejected"
+                              : draft.status === "saved" ? "SAVED TO OUTBOX" : draft.status === "rejected"
                               ? "REJECTED"
                               : "AWAITING APPROVAL"}
                           </span>
@@ -976,7 +990,7 @@ export default function EmailTriagePage() {
                                 className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                               >
                                 {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                                Approve & Send
+                                {useRealSmtp && mailConfig?.smtp_configured ? "Approve & send email" : "Approve & save to outbox"}
                               </button>
                             </div>
                           </div>

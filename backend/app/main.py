@@ -43,13 +43,17 @@ from app.services.scheduler import daily_scheduler
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup: Initialize Database Tables & Distributed Task Queue
+    if settings.APP_ENV.lower() == "production":
+        if settings.SECRET_KEY == type(settings).model_fields["SECRET_KEY"].default:
+            raise RuntimeError("Set a production SECRET_KEY.")
     try:
         await init_db()
         await task_queue.start()
         await outbox_relay.start()
         await daily_scheduler.start()
     except Exception:
-        pass
+        if settings.APP_ENV.lower() == "production":
+            raise
     yield
     # Shutdown logic
     await daily_scheduler.stop()
