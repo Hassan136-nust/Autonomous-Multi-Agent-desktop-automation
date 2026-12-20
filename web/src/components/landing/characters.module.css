@@ -1,0 +1,115 @@
+.leader {
+  display:block; position:relative; width:100%; height:100%;
+  transform-origin:45% 55%;
+}
+.eye {
+  position:absolute;
+  left:27.55%; top:27.6%; width:8.3%; height:13.9%;
+  rotate:21deg; border-radius:50%; opacity:0;
+  background:linear-gradient(145deg,#eaaafd,#d99bf9 55%,#d597fa);
+  box-shadow:0 0 3px 1px #dd9ffa;
+}
+.eye + .eye {
+  left:45.1%; top:30.1%; rotate:15deg;
+  background:linear-gradient(155deg,#ca8bf4,#c181ee 60%,#d090f3);
+  box-shadow:0 0 3px 1px #c383ef;
+}
+.eye svg {
+  position:absolute; left:1%; width:98%; top:37%;
+  rotate:-10deg;
+}
+.note { position:absolute; width:7%; height:7%; top:26%; left:80%; color:#6236a8; opacity:0; }
+.note + .note { left:86%; top:33%; color:#9154cc; }
+.greeting {
+  position:absolute; top:9%; left:1%; background:white; padding:.65em 1.05em;
+  font-size:clamp(14px,1.45vw,24px); font-weight:680; letter-spacing:-.04em;
+  border-radius:22px 22px 4px 22px; box-shadow:0 5px 22px #55397a20;
+  opacity:0;
+}
+@media(prefers-reduced-motion:no-preference) {
+  .leader { animation: soar 4.8s ease-in-out infinite; }
+  .eye { animation: blink 6.2s linear infinite; }
+  .note { animation: listen 4s ease-in-out infinite; }
+  .note + .note { animation-delay: .72s; }
+  .leader:hover .note { color: #7443c5; }
+  .leader:active { scale:.96; }
+}
+@keyframes soar {
+  0%,100% { translate:0 -1%; rotate:-1.5deg; }
+  50% { translate:1% 2%; rotate:1.5deg; }
+}
+@keyframes blink {
+  0%,37%,40%,88%,91%,100% { opacity:0; }
+  38%,39%,89%,90% { opacity:1; }
+}
+@keyframes listen {
+  0%,65%,100% { opacity:0; translate:0 0; rotate:-15deg; }
+  14% { opacity:.85; }
+  40% { opacity:.64; translate:60% -150%; rotate:12deg; }
+  60%,64% { opacity:0; translate:125% -250%; rotate:25deg; }
+}
+
+.actor,.prop { display:block; width:100%; height:100%; }
+.actor { position:relative; transform-origin:50% 78%; }
+.prop { position:absolute; inset:0; opacity:0; pointer-events:none; }
+.glint { clip-path:circle(62px at 168px 228px); }
+.guard { clip-path:polygon(279px 251px,359px 211px,444px 249px,432px 332px,349px 396px,292px 347px); }
+@media(prefers-reduced-motion:no-preference) {
+  .prop { opacity:1; }
+  .actor { animation: trot 3.6s ease-in-out infinite; }
+  .actor[data-role="1"] { animation: read 4.6s ease-in-out infinite; }
+  .actor[data-role="2"] { animation: search 5.4s ease-in-out infinite; }
+  .actor[data-role="3"] { animation-delay:-1.8s; }
+  .actor[data-role="4"] { animation-delay:-2.5s; }
+  .actor[data-role="5"] { animation: read 4s ease-in-out -2s infinite; }
+  .actor[data-role="6"] { animation: signal 3s ease-in-out infinite; }
+  .route { animation: trace 4.6s linear infinite; stroke-dasharray:1; }
+  .pin { animation: ping 4.6s ease-out infinite; transform-origin:402px 277px; }
+  .glint path { animation: sweep 3.6s ease-in-out infinite; }
+  .compile { animation: displayCode 5s ease-in-out infinite; }
+  .code { animation: trace 5s steps(14) infinite; stroke-dasharray:1; }
+  .confirm { animation: pulse 3.6s ease-in-out infinite; }
+  .guard path { animation: inspect 3.6s ease-in-out infinite; }
+  .stop { animation: pulse 3s ease-in-out infinite; }
+}
+@keyframes trot {
+  0%,50%,100% { transform:translateY(0); }
+  25% { transform:translateY(-4%) rotate(-3deg); }
+  75% { transform:translateY(-3%) rotate(2deg); }
+}
+@keyframes read {
+  0%,100% { transform:rotate(-2deg); }
+  40%,55% { transform:translateY(2%) rotate(3deg); }
+  75% { transform:translateY(-3%); }
+}
+@keyframes search {
+  0%,100% { transform:translateX(0); }
+  25%,35% { transform:translateX(-3%) rotate(-5deg); }
+  65%,76% { transform:translateX(3%) rotate(4deg); }
+}
+@keyframes signal {
+  0%,68%,100% { transform:none; }
+  76%,90% { transform:translateY(-4%) rotate(-3deg); }
+  83% { transform:rotate(2deg); }
+}
+@keyframes trace {
+  0%,12% { stroke-dashoffset:1; opacity:1; }
+  68%,84% { stroke-dashoffset:0; opacity:1; }
+  95%,100% { stroke-dashoffset:0; opacity:0; }
+}
+@keyframes ping {
+  0%,64% { transform:scale(.6); opacity:0; }
+  68% { opacity:1; }
+  87%,100% { transform:scale(2.5); opacity:0; }
+}
+@keyframes sweep {
+  0%,42% { transform:translateX(-120px); opacity:0; }
+  60% { opacity:.85; }
+  78%,100% { transform:translateX(120px); opacity:0; }
+}
+@keyframes displayCode { 0%,95%,100% { opacity:0; } 12%,84% { opacity:1; } }
+@keyframes pulse { 0%,67%,83%,100% { opacity:0; } 75%,92% { opacity:1; } }
+@keyframes inspect {
+  0%,18% { transform:translateY(-88px); }
+  75%,100% { transform:translateY(118px); }
+}
