@@ -448,7 +448,24 @@ def _start_system_tray(bridge: CompanionBridge, window: Any) -> None:
     def nav(route: str):
         return lambda _icon, _item: bridge.navigate_web_route({"route": route})
 
+    watch_stop = threading.Event()
+    watcher = None
+
+    def start_pip(icon, _item):
+        nonlocal watcher
+        if watcher and watcher.is_alive():
+            icon.notify("Stop the current Pip watch before starting another.")
+            return
+        if __package__:
+            from .pip_watch import launch
+        else:
+            from pip_watch import launch
+        watch_stop.clear()
+        watcher = threading.Thread(target=launch, args=(watch_stop, icon.notify), daemon=True)
+        watcher.start()
+
     def kill(_icon, _item):
+        watch_stop.set()
         try:
             bridge.trigger_kill_switch({"backendUrl": bridge.backend_url})
         except Exception:
@@ -456,6 +473,7 @@ def _start_system_tray(bridge: CompanionBridge, window: Any) -> None:
         window.show()
 
     def quit_app(icon, _item):
+        watch_stop.set()
         icon.stop()
         if bridge._notch_window is not None:
             try:
@@ -468,6 +486,8 @@ def _start_system_tray(bridge: CompanionBridge, window: Any) -> None:
         pystray.MenuItem("Companion Launchpad", nav("hud")),
         pystray.MenuItem("Executive Dashboard", nav("/dashboard")),
         pystray.MenuItem("3D Agent Universe", nav("/universe")),
+        pystray.MenuItem("Start Pip watch", start_pip),
+        pystray.MenuItem("Stop Pip watch", lambda: watch_stop.set()),
         pystray.MenuItem("Workflow Studio", nav("/workflows")),
         pystray.MenuItem("Live Camera & Risk Gate", nav("/approvals")),
         pystray.MenuItem("Audit & Section 14 Evals", nav("/audit")),
