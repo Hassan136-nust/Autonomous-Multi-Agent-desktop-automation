@@ -1,131 +1,75 @@
 "use client";
 
-import React, { useRef } from "react";
+import { useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
-import { HeroSection } from "@/components/landing/HeroSection";
-import { AgentSwarmShowcase } from "@/components/landing/AgentSwarmShowcase";
-import { CapabilitiesBento } from "@/components/landing/CapabilitiesBento";
-import { LangGraphStateMachine } from "@/components/landing/LangGraphStateMachine";
-import { Footer } from "@/components/landing/Footer";
+import { HeroSection } from "./HeroSection";
+import { AgentSwarmShowcase } from "./AgentSwarmShowcase";
+import { CapabilitiesBento } from "./CapabilitiesBento";
+import { LangGraphStateMachine } from "./LangGraphStateMachine";
+import { Footer } from "./Footer";
+import s from "./landing.module.css";
 
-if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger, useGSAP);
-}
+if (typeof window !== "undefined") gsap.registerPlugin(ScrollTrigger, useGSAP);
 
-export const InteractiveScrollExperience: React.FC = () => {
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const flyingRobotRef = useRef<HTMLImageElement>(null);
+export function InteractiveScrollExperience() {
+  const wrapper = useRef<HTMLDivElement>(null);
+  const traveler = useRef<HTMLImageElement>(null);
 
-  useGSAP(
-    () => {
-      const flyBot = flyingRobotRef.current;
-      if (!flyBot) return;
+  useGSAP(() => {
+    const hero = wrapper.current!.querySelector<HTMLElement>("#hero-robot-img")!;
+    const slot = wrapper.current!.querySelector<HTMLElement>("#card1-image-slot")!;
+    const flyer = traveler.current!;
+    const mm = gsap.matchMedia();
+    mm.add("(prefers-reduced-motion: no-preference) and (min-height: 580px)", () => {
+      function place({progress}: ScrollTrigger) {
+        const flying = progress > 0 && progress < 1;
+        hero.style.visibility = progress === 0 ? "visible" : "hidden";
+        slot.style.visibility = progress === 1 ? "visible" : "hidden";
+        flyer.style.visibility = flying ? "visible" : "hidden";
+        if (!flying) return;
 
-      const heroImg = document.getElementById("hero-robot-img") as HTMLImageElement | null;
-      const card1Img = document.getElementById("card1-robot-img") as HTMLImageElement | null;
-      const card1Slot = document.getElementById("card1-image-slot") as HTMLElement | null;
-
-      if (!heroImg || !card1Img || !card1Slot) return;
-
-      const placeAtHero = () => {
-        const r = heroImg.getBoundingClientRect();
-        gsap.set(flyBot, {
-          position: "fixed",
-          top: r.top,
-          left: r.left,
-          width: r.width,
-          height: r.height,
-          opacity: 0,
-          zIndex: 9999,
-          pointerEvents: "none",
-        });
-      };
-      placeAtHero();
-      window.addEventListener("resize", placeAtHero);
-
+        // Measure both ends on the scroll frame so the flight also works in reverse.
+        const start = hero.getBoundingClientRect();
+        const end = slot.getBoundingClientRect();
+        const t = progress * progress * (3 - 2 * progress);
+        const lift = Math.sin(Math.PI * progress);
+        const size = gsap.utils.interpolate(start.width, end.width, t);
+        const x = gsap.utils.interpolate(start.left, end.left, t);
+        const y = gsap.utils.interpolate(start.top, end.top, t) - lift * Math.min(90, innerHeight * .09);
+        flyer.style.transform = `translate3d(${x}px,${y}px,0) scale(${size / flyer.offsetWidth}) rotate(${-10 * lift}deg)`;
+      }
       ScrollTrigger.create({
-        trigger: "#hero-section-root",
-        start: "top top",
-        end: "bottom 50%",
-        scrub: true,
-        invalidateOnRefresh: true,
-        onUpdate: (self) => {
-          const p = self.progress;
-          const startR = heroImg.getBoundingClientRect();
-          const endR = card1Slot.getBoundingClientRect();
-
-          // Exact pixel interpolation matching Agent-Hack Card 1 slot (-76px pop-out, 176px height)
-          const top = gsap.utils.interpolate(startR.top, endR.top, p);
-          const left = gsap.utils.interpolate(startR.left, endR.left + endR.width * 0.12, p);
-          const width = gsap.utils.interpolate(startR.width, endR.width * 0.76, p);
-          const height = gsap.utils.interpolate(startR.height, 176, p);
-
-          const heroOpacity = gsap.utils.clamp(0, 1, 1 - p * 3.5);
-          const flyOpacity =
-            p < 0.8
-              ? gsap.utils.clamp(0, 1, p * 3.5)
-              : gsap.utils.clamp(0, 1, 1 - (p - 0.8) * 5);
-          const cardOpacity = gsap.utils.clamp(0, 1, (p - 0.8) * 5);
-
-          gsap.set(flyBot, { top, left, width, height, opacity: flyOpacity });
-          gsap.set(heroImg, { opacity: heroOpacity });
-          gsap.set(card1Img, { opacity: cardOpacity });
-        },
-        onLeave: () => {
-          gsap.set(flyBot, { opacity: 0 });
-          gsap.set(heroImg, { opacity: 0 });
-          gsap.set(card1Img, { opacity: 1 });
-        },
-        onEnterBack: () => {
-          gsap.set(heroImg, { opacity: 1 });
-          gsap.set(flyBot, { opacity: 0 });
-          gsap.set(card1Img, { opacity: 0 });
-        },
-        onLeaveBack: () => {
-          gsap.set(heroImg, { opacity: 1 });
-          gsap.set(flyBot, { opacity: 0 });
-          gsap.set(card1Img, { opacity: 0 });
-        },
+        trigger: "#hero-section-root", start: "top top", end: "bottom top",
+        onUpdate: place, onRefresh: place,
       });
-
       return () => {
-        window.removeEventListener("resize", placeAtHero);
-        gsap.set(heroImg, { clearProps: "opacity" });
-        gsap.set(card1Img, { clearProps: "opacity" });
-        gsap.set(flyBot, { clearProps: "all" });
+        hero.style.visibility = slot.style.visibility = "";
+        flyer.style.visibility = "hidden";
       };
-    },
-    { scope: wrapperRef }
-  );
+    });
+    const frame = requestAnimationFrame(()=>ScrollTrigger.refresh());
+    return () => { cancelAnimationFrame(frame); mm.revert(); };
+  }, {scope: wrapper});
 
-  return (
-    <div ref={wrapperRef} className="relative w-full bg-[#F5F2FA]">
-      {/* Fixed flying robot clone traveling smoothly from Hero into Card 01 */}
-      <img
-        ref={flyingRobotRef}
-        src="/robot.png"
-        alt=""
-        aria-hidden="true"
-        style={{ position: "fixed", opacity: 0, pointerEvents: "none", zIndex: 9999 }}
-        className="object-contain drop-shadow-[0_24px_60px_rgba(70,40,110,0.35)]"
-      />
+  function followAnchor(event: React.MouseEvent<HTMLDivElement>) {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
+    if (!link || !link.hash || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const target = document.getElementById(link.hash.slice(1));
+    if (!target) return;
+    event.preventDefault();
+    window.history.pushState(window.history.state, "", link.hash);
+    target.scrollIntoView({behavior:"smooth"});
+  }
 
-      {/* Section 1: Hero */}
-      <HeroSection />
-
-      {/* Section 2: 7-Agent Pinned Horizontal Scroll */}
-      <AgentSwarmShowcase />
-
-      {/* Section 3: Capabilities Bento with OGL MoltenMetal */}
-      <CapabilitiesBento />
-
-      {/* Section 4: Scroll-Driven LangGraph Multi-Agent State Machine */}
-      <LangGraphStateMachine />
-
-      {/* Section 5: Exact HUNTR Footer */}
-      <Footer />
-    </div>
-  );
-};
+  return <div ref={wrapper} className={s.page} onClick={followAnchor}>
+    <img ref={traveler} src="/agents/landing-lead.png" alt="" className={s.traveler}/>
+    <HeroSection/>
+    <AgentSwarmShowcase/>
+    <CapabilitiesBento/>
+    <LangGraphStateMachine/>
+    <Footer/>
+  </div>;
+}

@@ -1,0 +1,80 @@
+.activity { display:none; }
+
+@media (prefers-reduced-motion:no-preference) {
+  .portrait { --beat:4s; }
+  .portrait[data-agent="1"] { --beat:4.6s; }
+  .portrait[data-agent="2"] { --beat:5.4s; }
+  .portrait[data-agent="3"] { --beat:5s; }
+  .portrait[data-agent="4"],.portrait[data-agent="5"] { --beat:3.6s; }
+  .portrait[data-agent="6"] { --beat:3s; }
+  .portrait > .activity {
+    display:block;
+    position:absolute;
+    width:28%;
+    top:1%;
+    left:-10%;
+    filter:drop-shadow(0 5px 5px #51294e21);
+    pointer-events:none;
+    transform-origin:85% 95%;
+    animation:bubble var(--beat) ease-in-out infinite;
+  }
+  .portrait::before { animation:shadow var(--beat) ease-in-out infinite; }
+  .portrait > span { animation-name:lift; }
+  .portrait[data-agent="1"] > span { animation-name:plot; }
+  .portrait[data-agent="2"] > span { animation-name:look; }
+  .portrait[data-agent="3"] > span { animation:typing var(--beat) ease-in-out infinite; }
+  .portrait[data-agent="4"] > span { animation:cheer var(--beat) ease-in-out infinite; }
+  .portrait[data-agent="5"] > span { animation-name:plot; }
+  .portrait[data-agent="6"] > span { animation-name:cheer; }
+
+  .trace,.tick { stroke-dasharray:1; animation:draw var(--beat) linear infinite; }
+  .portrait[data-agent="3"] .trace { animation-timing-function:steps(14); }
+  .pop { transform-box:fill-box; transform-origin:center; animation:pop var(--beat) infinite; }
+  .pop:nth-of-type(2),g:nth-of-type(2) .tick { animation-delay:.45s; }
+  .pop:nth-of-type(3),g:nth-of-type(3) .tick { animation-delay:.9s; }
+  .pin { animation:drop var(--beat) ease-in-out infinite; }
+  .lens { animation:search var(--beat) ease-in-out infinite; }
+  .cursor { animation:blink .8s steps(2) infinite; }
+  .tick { animation-name:check; }
+  .scan { animation:scan 1.8s ease-in-out infinite alternate; }
+  .needle { transform-origin:32px 33px; animation:measure var(--beat) ease-in-out infinite; }
+}
+
+@keyframes bubble {
+  0%,100% { transform:scale(0) rotate(8deg); opacity:0; }
+  10% { transform:scale(1.1) rotate(-10deg); opacity:1; }
+  17%,82% { transform:scale(1) rotate(-6deg); opacity:1; }
+  50% { transform:translateY(-7%) rotate(-3deg); }
+  93% { transform:scale(.9) rotate(-9deg); opacity:0; }
+}
+@keyframes shadow { 50% { scale:.72; opacity:.6; } }
+@keyframes lift { 50% { transform:translateY(-7%) rotate(4deg); } }
+@keyframes plot {
+  28%,58% { transform:translateY(2%) rotate(5deg); }
+  38% { transform:translateX(3%) rotate(1deg); }
+  73% { transform:translateY(-7%) rotate(-5deg); }
+}
+@keyframes look {
+  22%,37% { transform:translate(-6%,-3%) rotate(-8deg); }
+  58%,75% { transform:translate(6%,-5%) rotate(7deg); }
+  81% { transform:translateY(-7%) rotate(-2deg); }
+}
+@keyframes typing {
+  14%,30%,46%,62% { transform:rotate(5deg) translateY(2%); }
+  21%,37%,53% { transform:rotate(2deg) translateY(-1%); }
+  76% { transform:translateY(-7%) rotate(-4deg); }
+}
+@keyframes cheer {
+  25%,47%,65% { transform:translateY(2%) rotate(3deg); }
+  35%,55% { transform:rotate(-3deg); }
+  78% { transform:translateY(-10%) rotate(-6deg); }
+  91% { transform:translateY(1%); }
+}
+@keyframes draw { 0%,14% {stroke-dashoffset:1} 68%,100% {stroke-dashoffset:0} }
+@keyframes check { 0%,13% {stroke-dashoffset:1} 28%,100% {stroke-dashoffset:0} }
+@keyframes pop { 0%,13% {transform:scale(0)} 26% {transform:scale(1.25)} 32%,100% {transform:scale(1)} }
+@keyframes drop { 0%,42% {transform:translateY(-12px);opacity:0} 60%,77% {transform:none;opacity:1} 68% {transform:translateY(-5px)} }
+@keyframes search { 0%,100% {transform:translate(-5px,-9px)} 35% {transform:translate(10px,-3px)} 65% {transform:translate(-8px,11px)} }
+@keyframes blink { 50% {opacity:0} }
+@keyframes scan { to {transform:translateY(34px)} }
+@keyframes measure { 35% {transform:rotate(102deg)} 60%,85% {transform:rotate(26deg)} }
