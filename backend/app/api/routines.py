@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from app.api.github import owner
 from app.agents.github_issue import protected_path
-from app.agents.routine_agent import pattern, suggest
+from app.agents.routine_agent import pattern, suggest, keywords, can_automate
 from app.database.models import DesktopRoutine, RoutineFeedback
 from app.database.session import get_db
 
@@ -19,7 +19,10 @@ router=APIRouter(prefix="/routines",tags=["Desktop routines"])
 
 def safe_path(path):
     if (not path or len(path)>512 or PurePosixPath(path).is_absolute() or "\\" in path or ":" in path
-            or any(p in {"",".",".."} or p.startswith(".") for p in path.split("/")) or protected_path(path)):
+            or any(p in {"",".",".."} or p.startswith(".") for p in path.split("/")) or protected_path(path)
+            or any(part.endswith((" ", ".")) or re.search(r'[<>:"|?*\x00-\x1f]',part)
+                   or re.fullmatch(r"(?i:con|aux|prn|nul|com[1-9]|lpt[1-9])",part.split(".")[0])
+                   for part in path.split("/"))):
         raise ValueError("Choose a relative, non-sensitive file path inside the selected folder.")
     return path
 
@@ -100,13 +103,16 @@ def record(req: Recording, who=Depends(owner)):
 @router.get("")
 async def list_routines(who=Depends(owner),db=Depends(get_db)):
     rows=(await db.scalars(select(DesktopRoutine).where(DesktopRoutine.owner==who).order_by(DesktopRoutine.name))).all()
-    return [dict(id=r.id,name=r.name,steps=r.steps) for r in rows]
+    memories = (await db.scalars(select(RoutineFeedback).join(DesktopRoutine).where(DesktopRoutine.owner==who))).all()
+    learned = {m.routine_id:m.examples for m in memories}
+    return [dict(id=r.id,name=r.name,steps=r.steps,feedback=learned.get(r.id,[]), brain=brain(r.steps, learned.get(r.id,[]))) for r in rows]
 
 
 @router.post("")
 async def save(req: Recipe,who=Depends(owner),db=Depends(get_db)):
+    if not req.name.strip(): raise HTTPException(422,"Name your routine first.")
     validate_steps(req.steps)
-    row=DesktopRoutine(id=str(uuid4()),owner=who,name=req.name,steps=[s.model_dump() for s in req.steps])
+    row=DesktopRoutine(id=str(uuid4()),owner=who,name=req.name.strip(),steps=[s.model_dump() for s in req.steps])
     db.add(row);await db.commit()
     return {"id":row.id}
 
@@ -123,12 +129,16 @@ class Organize(Preview):
 def build_plan(steps, files):
     names = {p.casefold() for p in files}
     plan = []
+    folders = {str(parent).casefold() for path in files for parent in PurePosixPath(path).parents}
+    folders.update(str(parent).casefold() for step in steps for parent in PurePosixPath(step["target"]).parents)
     targets = [step["target"].casefold() for step in steps]
     for step in steps:
         target = step["target"]
         reason = "" if step["source"] in files else "Source missing"
         if targets.count(target.casefold()) > 1:
             reason = "Multiple files have this destination"
+        elif target.casefold() in folders:
+            reason = "Destination is a folder"
         elif target.casefold() in names:
             reason = "Destination exists"
         elif any(str(parent).casefold() in names for parent in PurePosixPath(target).parents):
@@ -151,18 +161,26 @@ async def learned_plan(routine_id: str, req: Preview, who=Depends(owner), db=Dep
     files = index(req.files)
     memory = await db.get(RoutineFeedback, row.id)
     feedback = memory.examples if memory else []
-    proposed, unmatched = suggest(files, row.steps, feedback)
+    return predict_plan(files, files, row.steps, feedback)
+
+
+def predict_plan(candidates, files, examples, feedback):
+    proposed, skipped = suggest(candidates, examples, feedback)
     steps = []
     for item in proposed:
         try:
             Step.model_validate(item)
         except ValueError:
-            unmatched += 1
+            skipped.append({"path": item["source"],"reason":"Protected or invalid destination"})
         else:
             steps.append(item)
     if len(steps) > 100:
         raise HTTPException(422, "Choose a smaller folder. This plan exceeds 100 file changes.")
-    return {**build_plan(steps, files), "unmatched":unmatched, "examples":len(row.steps) + len(feedback)}
+    plan = build_plan(steps, files)
+    for step in plan["steps"]:
+        if step["reason"]:
+            step["automatic"] = False
+    return {**plan, "unmatched":len(skipped), "skipped":skipped, "examples":len(examples) + len(feedback)}
 
 
 @router.post("/{routine_id}/feedback")
@@ -170,9 +188,9 @@ async def remember(routine_id: str, req: Step, who=Depends(owner), db=Depends(ge
     validate_steps([req])
     row = await owned_routine(db, routine_id, who, lock=True)
     if not pattern(req.model_dump()):
-        raise HTTPException(422, "Teach a move that keeps the filename or a rename that adds a prefix.")
+        raise HTTPException(422, "Keep the original filename stem and extension. You can change folders or add a prefix or suffix.")
     memory = await db.get(RoutineFeedback, row.id)
-    rows = [example for example in (memory.examples if memory else []) if example["source"] != req.source]
+    rows = [example for example in (memory.examples if memory else []) if example["source"].casefold() != req.source.casefold()]
     examples = (rows + [req.model_dump()])[-100:]
     if memory:
         memory.examples = examples
@@ -215,3 +233,103 @@ async def preview(routine_id:str,req:Preview,who=Depends(owner),db=Depends(get_d
     row=await db.get(DesktopRoutine,routine_id)
     if not row or row.owner!=who: raise HTTPException(404,"Routine unavailable.")
     return build_plan(row.steps, index(req.files))
+
+
+@router.post("/inspect")
+def inspect_folder(req: Preview, who=Depends(owner)):
+    files = index(req.files)
+    duplicates = defaultdict(list)
+    types = defaultdict(int)
+    for path, digest in sorted(files.items()):
+        duplicates[digest].append(path)
+        types[PurePosixPath(path).suffix.lower() or "No extension"] += 1
+    return {"count":len(files), "types":dict(sorted(types.items(), key=lambda x:-x[1])),
+            "duplicates":[paths for paths in duplicates.values() if len(paths)>1]}
+
+
+@router.delete("/{routine_id}/feedback")
+async def forget(routine_id: str, who=Depends(owner), db=Depends(get_db)):
+    row = await owned_routine(db, routine_id, who, lock=True)
+    memory = await db.get(RoutineFeedback, row.id)
+    if memory:
+        await db.delete(memory)
+        await db.commit()
+    return {"cleared":True}
+
+
+@router.delete("/{routine_id}")
+async def delete_routine(routine_id: str, who=Depends(owner), db=Depends(get_db)):
+    row = await owned_routine(db, routine_id, who, lock=True)
+    memory = await db.get(RoutineFeedback, row.id)
+    if memory:
+        await db.delete(memory)
+        await db.flush()
+    await db.delete(row)
+    await db.commit()
+    return {"deleted":True}
+def brain(steps, feedback):
+    corrected = {s["source"].casefold() for s in feedback}
+    groups = defaultdict(list)
+    for step in [*(s for s in steps if s["source"].casefold() not in corrected), *feedback]:
+        path = PurePosixPath(step["source"])
+        groups[path.parent, path.suffix.casefold()].append(step)
+    result = []
+    for (parent, ext), examples in groups.items():
+        rules = {pattern(s) for s in examples}
+        words = sorted(set.intersection(*(keywords(PurePosixPath(s["source"]).stem) for s in examples)))
+        rule = next(iter(rules)) if len(rules) == 1 else None
+        auto = can_automate(rule, parent, ext, words, len(examples))
+        result.append(dict(folder=str(parent), extension=ext, words=words, count=len(examples),
+                           rule=rule, automatic=auto, conflict=len(rules)>1))
+    return result
+
+
+class MemoryChange(BaseModel):
+    previous: Step
+    replacement: Step | None = None
+    correction: bool = False
+
+
+@router.post("/{routine_id}/memory")
+async def change_memory(routine_id: str, req: MemoryChange, who=Depends(owner), db=Depends(get_db)):
+    row = await owned_routine(db, routine_id, who, lock=True)
+    memory = await db.get(RoutineFeedback, row.id)
+    items = list((memory.examples if memory else []) if req.correction else row.steps)
+    if req.previous.model_dump() not in items:
+        raise HTTPException(409, "Memory changed. Refresh the library.")
+    pos = items.index(req.previous.model_dump())
+    if req.replacement:
+        if req.replacement.source != req.previous.source:
+            raise HTTPException(422, "Keep the original source.")
+        validate_steps([req.replacement])
+        if req.correction and not pattern(req.replacement.model_dump()):
+            raise HTTPException(422, "Keep the filename stem and extension for corrections.")
+        items[pos] = req.replacement.model_dump()
+    else:
+        items.pop(pos)
+    if req.correction:
+        memory.examples = items
+    else:
+        if not items:
+            raise HTTPException(422, "Keep one example or delete the routine.")
+        validate_steps([Step.model_validate(s) for s in items])
+        row.steps = items
+    await db.commit()
+    return {"updated": True}
+
+
+class Prediction(Recording):
+    previous: list[File] = Field(max_length=500)
+
+
+@router.post("/{routine_id}/predict")
+async def predict(routine_id: str, req: Prediction, who=Depends(owner), db=Depends(get_db)):
+    row = await owned_routine(db, routine_id, who)
+    memory = await db.get(RoutineFeedback, row.id)
+    feedback = memory.examples if memory else []
+    known = {name.casefold() for name in index(req.before)}
+    previous, current = index(req.previous), index(req.after)
+    stable = [p for p, digest in current.items()
+              if p.casefold() not in known and previous.get(p) == digest]
+    return {**predict_plan(stable, current, row.steps, feedback),
+            "brain": brain(row.steps, feedback), "observed": stable}
