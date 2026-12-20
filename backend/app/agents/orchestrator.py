@@ -995,7 +995,7 @@ class ChiefOfStaffOrchestrator:
         except PermissionError as exc:
             return {"error": str(exc)}
 
-        original_text = read_res.get("content", "") if read_res.get("found") else f"# Created by HUNTR CodingAgent\n"
+        original_text = read_res.get("content", "") if read_res.get("found") else f"# Created by Orbii CodingAgent\n"
         state.artifacts["live_editor"] = {
             "file": chosen_file,
             "stage": "inspecting",

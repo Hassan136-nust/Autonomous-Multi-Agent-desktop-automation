@@ -9,6 +9,7 @@ Rootless Docker isolation, Tavily live web search, and Semantic RAG lookup.
 import os
 from typing import List, Dict, Any
 from langchain_core.tools import tool
+from langchain_core.runnables import RunnableConfig
 
 from app.risk_engine.ast_parser import CommandSafetyParser
 from app.risk_engine.policy import PolicyGateway
@@ -122,13 +123,14 @@ async def browse_and_extract_tool(url: str) -> Dict[str, Any]:
 
 
 @tool
-def stage_shadow_file_tool(relative_path: str, content: str) -> Dict[str, Any]:
+def stage_shadow_file_tool(relative_path: str, content: str, config: RunnableConfig) -> Dict[str, Any]:
     """
     Stages a new file or file edit inside the Copy-on-Write Shadow Workspace
     without modifying the live disk until a human operator promotes the diff.
     """
     clean_path = shadow_workspace._safe_rel_path(relative_path)
-    staged = shadow_workspace.stage_file_write(clean_path, content)
+    workflow_id = config.get("configurable", {}).get("workflow_id")
+    staged = shadow_workspace.stage_file_write(clean_path, content, workflow_id=workflow_id)
     audit_ledger.append(
         "shadow-workspace",
         "shadow.staged",
