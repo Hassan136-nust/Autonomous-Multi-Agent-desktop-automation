@@ -1,56 +1,94 @@
-"""Infer file organization preferences from operator-approved examples."""
+"""Explainable file rules inferred from operator-approved examples. No file contents required."""
 import re
-from pathlib import PurePosixPath
+from collections import defaultdict
+from pathlib import PurePosixPath as Path
 
 
 def keywords(name):
-    return {
-        word.rstrip("s")
-        for word in re.findall(r"[a-z]{3,}", name.casefold())
-        if len(word.rstrip("s")) >= 3
-    }
+    split = re.sub(r"([a-z])([A-Z])", r"\1 \2", name)
+    return {w.removesuffix("s") for w in re.findall(r"[^\W\d_]{3,}", split.casefold())
+            if len(w.removesuffix("s")) >= 3}
 
 
 def pattern(step):
-    source, target = PurePosixPath(step["source"]), PurePosixPath(step["target"])
-    if source.parent != target.parent and source.name == target.name:
-        return "move", str(target.parent)
-    if source.parent == target.parent and target.name.endswith(source.name):
-        prefix = target.name[:-len(source.name)]
-        if prefix:
-            return "rename", prefix
-    return None
+    """Keep the source stem variable and learn its surrounding text and folder."""
+    source, target = Path(step["source"]), Path(step["target"])
+    if source.suffix != target.suffix or target.stem.count(source.stem) != 1:
+        return None
+    prefix, _, suffix = target.stem.partition(source.stem)
+    if source == target:
+        return None
+    action = "copy" if step["action"] == "copy" else (
+        "rename" if source.parent == target.parent else "move"
+    )
+    return action, str(target.parent), prefix, suffix
+
+
+def can_automate(rule, parent, extension, common_words, count):
+    """Only authorize reversible, unambiguous transformations with repeated evidence."""
+    if not rule or not extension or not common_words or count < 2:
+        return False
+    action, folder, prefix, suffix = rule
+    same_folder = str(parent).casefold() == folder.casefold()
+    if action == "rename":
+        return same_folder and bool(prefix or suffix)
+    return action in {"move", "copy"} and not same_folder
 
 
 def suggest(files, examples, feedback=()):
-    """Prefer matching filename words. Broader extension rules need two examples."""
-    proposals = []
-    unmatched = 0
-    learned_sources = {example["source"] for example in feedback}
-    training = [*(e for e in examples if e["source"] not in learned_sources), *feedback]
-    for path in sorted(files, key=str.casefold):
-        source = PurePosixPath(path)
-        matches = {3: [], 2: [], 1: []}
-        example_words = []
-        for example in training:
-            original = PurePosixPath(example["source"])
-            rule = pattern(example)
-            if not rule or original.parent != source.parent or original.suffix.lower() != source.suffix.lower():
-                continue
-            if original.stem.casefold() == source.stem.casefold() or keywords(original.stem) & keywords(source.stem):
-                matches[3 if example["source"] in learned_sources else 2].append(rule)
-            matches[1].append(rule)
-            example_words.append(keywords(original.stem))
-        broad_match = len(example_words) >= 2 and not set.intersection(*example_words)
-        evidence = matches[3] or matches[2] or (matches[1] if broad_match else [])
-        if not evidence or len(set(evidence)) != 1:
-            unmatched += 1
+    """Prefer exact examples, then specific shared words. Abstain on conflicting rules."""
+    groups = defaultdict(list)
+    corrections = {e["source"].casefold() for e in feedback}
+    for e in [*(x for x in examples if x["source"].casefold() not in corrections), *feedback]:
+        path = Path(e["source"])
+        groups[path.parent, path.suffix.casefold()].append(
+            (path, pattern(e), keywords(path.stem), path.as_posix().casefold() in corrections)
+        )
+    proposals, skipped = [], []
+    for name in sorted(files, key=str.casefold):
+        source = Path(name)
+        pool = groups[source.parent, source.suffix.casefold()]
+        words = keywords(source.stem)
+        matches = defaultdict(list)
+        for original, rule, tokens, corrected in pool:
+            overlap = tokens & words
+            if original == source or overlap:
+                rank = (original == source, corrected, len(overlap))
+                matches[rank].append((original, rule, overlap))
+        if matches:
+            exact, corrected, _ = rank = max(matches)
+            best = matches[rank]
+            reason = "Saved correction" if corrected else "Exact example" if exact else "Shared filename"
+        elif len({p for p, *_ in pool}) >= 2 and not set.intersection(*(r[2] for r in pool)):
+            best = [(p, rule, set()) for p, rule, _, _ in pool]
+            reason = "Repeated file type"
+        else:
+            skipped.append({"path": name, "reason": "No matching example"})
             continue
-        action, destination = evidence[0]
-        if action == "rename" and source.name.casefold().startswith(destination.casefold()):
+
+        rules = {r for _, r, _ in best}
+        if len(rules) != 1 or None in rules:
+            message = "Conflicting examples" if len(rules) > 1 else "Use exact replay for this name"
+            skipped.append({"path": name, "reason": message})
             continue
-        target = PurePosixPath(destination, source.name) if action == "move" else source.with_name(destination + source.name)
-        if str(target) != path:
-            reason = "Saved correction" if matches[3] else "Similar filename" if matches[2] else "Repeated file-type pattern"
-            proposals.append({"action":action, "source":path, "target":str(target), "evidence":f"{reason} · {len(evidence)} example(s)"})
-    return proposals, unmatched
+        action, folder, prefix, suffix = rules.pop()
+        stem = source.stem.casefold()
+        if (prefix and stem.startswith(prefix.casefold())) or (suffix and stem.endswith(suffix.casefold())):
+            skipped.append({"path": name, "reason": "Already named this way"})
+            continue
+        target = Path(folder, prefix + source.stem + suffix + source.suffix)
+        tokens = sorted(set.union(*(m[2] for m in best)))
+        support = {p for p, r, *_ in pool if r == (action, folder, prefix, suffix)}
+        common = set.intersection(*(r[2] for r in pool))
+        automatic = (
+            len(support) == len(pool) and common <= words
+            and can_automate((action, folder, prefix, suffix), source.parent,
+                             source.suffix, common, len(support))
+        )
+        proposals.append({
+            "support": len(support), "compared": len(pool), "automatic": automatic,
+            "action": action, "source": name, "target": str(target),
+            "evidence": reason + (" · " + ", ".join(tokens) if tokens else ""),
+            "examples": [str(p) for p, _, _ in best[:3]],
+        })
+    return proposals, skipped
