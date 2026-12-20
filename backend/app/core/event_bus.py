@@ -5,6 +5,9 @@ Human-Governed Autonomous Multi-Agent Desktop Automation Platform & AI Chief of 
 """
 
 import asyncio
+from http.cookies import SimpleCookie, CookieError
+from app.core.browser_sessions import COOKIE, browser_origins, digest, lookup_session
+from app.database.models import utc_now_naive
 import uuid
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
@@ -12,7 +15,15 @@ import socketio
 from sqlalchemy import select
 
 # Asynchronous Socket.IO Server with CORS enabled
-sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins="*")
+sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins=browser_origins())
+_expiry_timers: dict[str, asyncio.TimerHandle] = {}
+
+
+async def disconnect_session(token: str):
+    if token:
+        room = f"session:{digest(token)}"
+        for sid, _ in list(sio.manager.get_participants("/", room)):
+            await sio.disconnect(sid)
 
 SECTION_10_3_EVENT_TYPES = (
     "agent.initialized",
@@ -170,10 +181,45 @@ class EventBus:
 event_bus = EventBus(sio)
 
 
+def schedule_expiry(sid, key, deadline):
+    ttl = max(0, (deadline - utc_now_naive()).total_seconds())
+    _expiry_timers[sid] = asyncio.get_running_loop().call_later(
+        ttl, lambda: sio.start_background_task(check_expiry, sid, key)
+    )
+
+
+async def check_expiry(sid, key):
+    # An open tab can renew its cookie while this connection stays alive.
+    from app.database.models import BrowserSession
+    from app.database.session import AsyncSessionLocal
+
+    try:
+        async with AsyncSessionLocal() as db:
+            deadline = await db.scalar(select(BrowserSession.expires_at).where(BrowserSession.digest == key))
+    except Exception:
+        deadline = None
+    if sid not in _expiry_timers:
+        return
+    if deadline and deadline > utc_now_naive():
+        schedule_expiry(sid, key, deadline)
+    else:
+        await sio.disconnect(sid)
+
+
 # Socket.IO Event Handlers
 @sio.event
 async def connect(sid, environ):
-    # Default join to global 3D visualization feed
+    cookies = SimpleCookie()
+    try:
+        cookies.load(environ.get("HTTP_COOKIE", ""))
+    except CookieError:
+        return False
+    token = cookies[COOKIE].value if COOKIE in cookies else ""
+    user = await lookup_session(token)
+    if not user:
+        return False
+    await sio.enter_room(sid, f"session:{digest(token)}")
+    schedule_expiry(sid, digest(token), user.expires_at)
     await sio.enter_room(sid, "global:3d_universe")
 
 
@@ -187,5 +233,7 @@ async def join_workflow(sid, data):
 
 
 @sio.event
-async def disconnect(sid):
-    pass
+async def disconnect(sid, reason=None):
+    timer = _expiry_timers.pop(sid, None)
+    if timer:
+        timer.cancel()
