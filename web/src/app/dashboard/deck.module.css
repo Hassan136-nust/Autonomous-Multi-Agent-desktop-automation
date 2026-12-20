@@ -1,0 +1,92 @@
+.layout {display:grid;grid-template-columns:minmax(0,1.85fr) minmax(335px,1fr);gap:20px}
+.deck,.camera {border-radius:28px;overflow:hidden;display:flex;flex-direction:column;padding:24px}
+.deck {
+  isolation:isolate;position:relative;color:white;
+  background:radial-gradient(ellipse 57% 62% at 50% 42%,#633fa4 0%,#352660 45%,transparent 90%),linear-gradient(130deg,#1b1937,#151124 75%);
+}
+.deck::before {content:"";position:absolute;inset:0;z-index:-1;opacity:.5;background:radial-gradient(#d6c1ff 1px,transparent 1.5px) 0 0/97px 107px,radial-gradient(#af9bd5 1px,transparent 1px) 29px 36px/71px 67px;mask-image:linear-gradient(transparent,#000 30%,transparent 80%)}
+.layout header,.layout h2,.selection,.footer,.footer a,.dots,.camera button,.guide p,.controls {display:flex;align-items:center;gap:10px}
+.layout header,.selection,.footer {justify-content:space-between}
+.layout h2 {font-weight:650;letter-spacing:-.04em;font-size:21px;line-height:1.2}
+.deck h2 svg {color:#c4a6ff}
+.deck header span {font:13px var(--font-geist-mono),monospace;color:#d5c2fe}
+.stage {position:relative;flex:1;min-height:220px;container-type:inline-size;touch-action:pan-y}
+.ring {position:absolute;border:1px solid #cbb0ff4a;top:39%;height:40%;width:118%;left:-9%;border-radius:50%;box-shadow:0 6px 17px #9561ff26,inset 0 -7px 24px #bf8aff1a}
+.ring::after {content:"";position:absolute;inset:-16px -40px;border-radius:50%;border:1px dashed #cbb0ff40}
+.station {position:absolute;top:35%;left:50%;translate:-50% -50%;width:min(15%,116px);aspect-ratio:1;opacity:.9;z-index:1;border-radius:40%}
+.station[data-position="-3"],.station[data-position="3"] {visibility:hidden;opacity:0;top:24%;z-index:0}
+.station[data-position="-2"] {left:6%}
+.station[data-position="2"] {left:94%}
+.station[data-position="-1"],.station[data-position="1"] {width:min(18%,144px);top:48%}
+.station[data-position="-1"] {left:24%}
+.station[data-position="1"] {left:76%}
+.station[data-position="0"] {top:47%;width:min(32%,202px);opacity:1;z-index:2;filter:drop-shadow(0 5px 20px #d8b5ff52)}
+.station[data-position="0"]::before {content:"";position:absolute;bottom:-1%;width:78%;left:11%;height:10%;background:#b691ff44;box-shadow:0 0 18px #caadff88;border:2px solid #eadbff;border-radius:50%}
+.station > span:last-child {position:absolute;top:105%;left:50%;translate:-50%;white-space:nowrap;color:#e0d6ff;font-size:clamp(11px,1.7cqw,14px);font-weight:550}
+.station[aria-pressed=true] > span:last-child {display:none}
+.selection {text-align:center;min-height:70px}
+.selection h3 {font-size:30px;font-weight:650;letter-spacing:-.05em;line-height:1.2}
+.selection p {color:#cdc3e2;font-size:14px;margin-top:4px}
+.selection button {display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:#ffffff12;border:1px solid #ffffff30}
+.selection button:hover,.station:hover {background:#ffffff19}
+.footer {border-top:1px solid #ffffff20;padding-top:16px;margin-top:16px}
+.footer a {color:#24143a;background:#eee4ff;padding:12px 20px;border-radius:15px;font-weight:650;font-size:14px}
+.footer a:hover {background:white}
+.dots {gap:0}
+.dots button {display:grid;place-items:center;width:20px;height:36px}
+.dots button:after {content:"";width:7px;height:7px;border-radius:16px;background:#897da1}
+.dots button[aria-current=true]:after {width:18px;background:#d2b4ff}
+.camera {gap:14px;background:white;border:1px solid #eae5f3}
+.camera header span {font-size:12px;font-weight:600;background:#f1edf7;padding:4px 12px;border-radius:14px;color:#66567b}
+.camera header span[data-live=true] {color:#14694d;background:#daffec}
+.preview {position:relative;isolation:isolate;border-radius:18px;overflow:hidden;background:#19162c;height:165px}
+.preview video,.preview canvas {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.standby {position:absolute;inset:0;display:grid;justify-items:center;align-content:center;gap:14px;background:radial-gradient(#9b83da32 1px,transparent 1px) center/16px 16px,radial-gradient(ellipse at center,#423761,#19172e);color:#e5d8ff;text-align:center;padding:12px;font-size:13px}
+.scan {position:relative;padding:12px;border:1px solid #b499ff88;border-radius:21px;color:#dbcaff}
+.scan::after {content:"";position:absolute;top:10%;left:-6%;width:112%;height:2px;background:#89ffeb;box-shadow:0 0 12px #70e7d4}
+.feedback {position:absolute;inset:auto 12px 10px;padding:6px 10px;background:#18112cca;color:white;border-radius:9px;font-size:12px}
+.feedback progress {display:block;accent-color:#a882ff;width:100%;height:6px}
+.guide {display:grid;gap:10px;font-size:14px;color:#5e5370}
+.guide svg {width:17px;height:17px;color:#7948c0}
+.guide b {margin-left:auto;font-weight:600;color:#302143}
+.camera button {margin-top:auto;border-radius:14px;justify-content:center;padding:12px 4px;background:#6137ae;color:white;font-size:15px;font-weight:600;flex:1}
+.camera button:hover {background:#4d258f}
+.camera small {font-size:12px;text-align:center;color:#645875}
+@media(prefers-reduced-motion:no-preference){
+ .station {transition:top .5s,left .5s,width .5s,opacity .3s}
+ .scan::after {animation:scan 2.5s ease-in-out infinite alternate}
+}
+@keyframes scan {to {top:90%}}
+@media(max-width:1080px){
+ .layout {grid-template-columns:minmax(0,1fr) 305px;gap:12px}
+ .deck,.camera {padding:17px}
+ .station[data-position="2"],.station[data-position="-2"] {visibility:hidden}
+ .station[data-position="-1"] {left:13%}
+ .station[data-position="1"] {left:87%}
+ .station[data-position="-1"],.station[data-position="1"] {width:24%}
+ .station[data-position="0"] {width:43%}
+ .dots button {width:15px}
+ .footer a {padding:12px}
+}
+@media(max-width:900px){
+ .layout {grid-template-columns:minmax(0,1fr)}
+ .stage {min-height:clamp(145px,45vw,240px)}
+ .station[data-position="0"] {max-width:190px}
+ .camera {gap:12px}
+ .deck,.camera {border-radius:21px}
+ .selection h3 {font-size:24px}
+ .selection button {width:34px;height:34px}
+ .selection p {font-size:12px}
+ .layout h2 {font-size:18px}
+ .guide {font-size:13px}
+}
+@media(max-width:520px) {
+ .dots {display:none}
+ .footer a {width:100%;justify-content:center}
+ .footer {margin-top:8px;padding-top:10px}
+ .guide p {gap:5px}
+ .camera,.deck {padding:14px}
+ .selection {gap:4px}
+ .stage {min-height:140px}
+ .station > span:last-child {font-size:10px}
+}

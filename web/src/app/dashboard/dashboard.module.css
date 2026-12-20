@@ -1,0 +1,71 @@
+.page {min-height:100svh;background:#f8f6fc;color:#291d39;padding:24px 3vw 92px max(110px,7vw)}
+.shell {max-width:1440px;margin:auto;display:grid;gap:22px;grid-template-columns:minmax(0,1fr)}
+.shell button,.shell select {cursor:pointer}
+.shell button:disabled {cursor:default}
+.header,.heading,.tabs,.row,.links,.links a,.heading a,.filter,.filter label,.clear,.request small,.empty a,.refresh {display:flex;align-items:center}
+.header {gap:12px;flex-wrap:wrap}
+.header h1,.heading h2 {font-weight:680;letter-spacing:-.055em;line-height:1.07}
+.header h1 {margin-right:auto;font-size:clamp(26px,2.3vw,36px)}
+.header > div {min-width:0}
+.header > div > span {max-width:100%;overflow-wrap:anywhere}
+.refresh {background:white;width:38px;height:38px;border-radius:50%;justify-content:center;color:#62448c}
+.newRun {background:#261b38;color:white;padding:10px 16px;border-radius:14px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:7px}
+.newRun:hover {background:#59329c}
+.grid {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;align-items:start}
+.panel {padding:24px;background:white;border-radius:26px;border:1px solid #ece6f4;box-shadow:0 8px 22px #35105504;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.heading {justify-content:space-between;gap:10px;flex-wrap:wrap;min-height:38px}
+.heading h2 {font-size:24px}
+.tabs,.filter label,.filter select {background:#f6f3fa;border-radius:14px;padding:4px}
+.tabs button {padding:6px 13px;font-size:13px;font-weight:550;border-radius:11px;color:#665678}
+.tabs button[aria-pressed=true] {background:white;color:#51248c;box-shadow:0 2px 5px #39255112}
+.filter,.filter label {gap:9px;color:#746287}
+.filter label,.filter select {font-size:14px;padding:11px 14px;min-width:0}
+.filter select {max-width:40%}
+.filter label {flex:1}
+.row {gap:14px;border-top:1px solid #eeeaf5;padding-top:13px;text-align:left}
+.details {flex:1;min-width:0}
+.details strong,.request strong {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-weight:600;font-size:15px}
+.details small,.status,.request small {text-transform:capitalize}
+.status {font-size:12px;padding:5px 10px;border-radius:18px;background:#f1ecfc;color:#643c90;font-weight:600}
+.status[data-state=executing],.status[data-state=completed] {background:#dcf7e9;color:#145a45}
+.status[data-state=awaiting_input],.status[data-state=awaiting_approval] {background:#fff0d5;color:#8e4c0b}
+.status[data-state=failed] {background:#ffe4ee;color:#902651}
+.links,.heading a,.empty a,.more,.panel p button,.empty button {font-size:14px;color:#643aa0;font-weight:600}
+.links,.links a,.heading a,.empty a,.request small {gap:5px}
+.links {gap:20px;flex-wrap:wrap}
+.clear,.request {background:#f7f4fc;padding:18px;border-radius:18px;gap:12px}
+.clear > div {width:26%;max-width:104px;aspect-ratio:1;flex:none}
+.clear small {margin-top:5px}
+.request {display:grid;gap:5px;font-size:14px;overflow-wrap:anywhere;background:#fff5e4}
+.request small {color:#904f15;font-weight:600;font-size:13px}
+.panel p,.panel > small {font-size:14px;color:#685879}
+.empty {display:grid;justify-items:center;gap:6px;padding:26px 0}
+.panel a:hover,.row:hover {color:#7940ce}
+@media(max-width:1200px){
+ .panel {padding:18px}
+}
+@media(max-width:960px){
+ .grid {grid-template-columns:minmax(0,1fr)}
+ .panel:last-child {grid-row:1}
+}
+@media(max-width:740px){
+ .page {padding:18px 12px 90px 100px}
+ .shell {gap:14px}
+ .header > div {order:3;width:100%}
+ .header > div > div select {max-width:calc(100vw - 200px)}
+ .newRun {order:4}
+ .panel {padding:14px}
+ .filter,.row {flex-wrap:wrap}
+ .filter select {max-width:100%}
+ .filter label {flex-basis:140px}
+ .row {gap:6px}
+ .details {flex-basis:100%}
+ .header h1 {font-size:22px}
+ .clear {padding:10px}
+ .clear > div {display:none}
+}
+.composer {display:flex;align-items:center;gap:6px;border-radius:14px;border:1px solid #ddd4ee;padding:5px 5px 5px 12px}
+.composer input {min-width:0;flex:1;outline:none;font-size:14px}
+.composer:focus-within {outline:2px solid #7247b1}
+.composer button {display:flex;align-items:center;gap:5px;color:white;background:#582ea5;padding:8px 12px;border-radius:10px;font-size:14px}
+.composer button:disabled {background:#eeeaf7;color:#675688}
