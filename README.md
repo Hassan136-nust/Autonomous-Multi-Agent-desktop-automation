@@ -1,11 +1,11 @@
-# HUNTR: Human-Governed Autonomous Multi-Agent Desktop Automation Platform
+# Orbii: Human-Governed Autonomous Multi-Agent Desktop Automation Platform
 
 [![Python](https://img.shields.io/badge/python-3.12-blue)](#)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688)](#)
 [![LangGraph](https://img.shields.io/badge/LangGraph-1.2+-blueviolet)](#)
 [![License](https://img.shields.io/badge/license-MIT-green)](#)
 
-> **HUNTR** is an enterprise-grade autonomous desktop workstation and AI Chief of Staff. It bridges the gap between what autonomous AI agents can do and what humans can safely allow them to do through **pre-execution predictive risk intelligence**, **copy-on-write Shadow Workspaces**, **tamper-evident audit ledgers**, and an **interactive 3D spatial visualizer with touchless webcam hand-gesture governance**.
+> **Orbii** is an enterprise-grade autonomous desktop workstation and AI Chief of Staff. It bridges the gap between what autonomous AI agents can do and what humans can safely allow them to do through **pre-execution predictive risk intelligence**, **copy-on-write Shadow Workspaces**, **tamper-evident audit ledgers**, and an **interactive 3D spatial visualizer with touchless webcam hand-gesture governance**.
 
 ---
 
@@ -13,7 +13,7 @@
 
 ### Connect GitHub
 
-Open **GitHub Workspace** from the web or desktop sidebar. Each signed-in HUNTR user connects their own GitHub account. The workspace lists writable public repositories and open issues. Select an issue, enter its Python or JSON file path, and prepare a patch. The editor displays a unified diff, the base commit, and parser output. **Approve & open draft PR** creates a dedicated branch, commits the reviewed file, and opens a draft PR. Review expires after 15 minutes. Current checks cover missing Python colons and JSON trailing commas.
+Open **GitHub Workspace** from the web or desktop sidebar. Each signed-in Orbii user connects their own GitHub account. The workspace lists writable public repositories and open issues. Select an issue, enter its Python or JSON file path, and prepare a patch. The editor displays a unified diff, the base commit, and parser output. **Approve & open draft PR** creates a dedicated branch, commits the reviewed file, and opens a draft PR. Review expires after 15 minutes. Current checks cover missing Python colons and JSON trailing commas.
 
 For local setup, register a GitHub OAuth App with homepage `http://localhost:3000` and callback `http://localhost:8000/api/v1/github/callback`. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in `backend/.env`. Set `GITHUB_TOKEN_KEY` to a stable Fernet key (generate one using `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` in the backend virtual environment). Restart the backend. For other origins, also set `GITHUB_CALLBACK_URL` and `GITHUB_WEB_URL` and register the matching callback at GitHub. Preserve the encryption key across restarts. User access tokens are encrypted in the database. Disconnect removes the local connection. Users can revoke the OAuth App grant in their GitHub settings.
 
