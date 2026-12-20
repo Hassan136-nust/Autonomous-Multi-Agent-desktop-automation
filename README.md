@@ -10,7 +10,7 @@
 
 <img src="docs/media/agent-tools.gif" width="920" alt="Eight Orbii characters coordinating, planning, reading, coding, testing, checking security, executing and verifying">
 
-*The eight role animations, shown together. In the app, the working agent uses its own animated tool.*
+*The eight role animations, shown together. In the app the working agent uses its own animated tool.*
 
 </div>
 
