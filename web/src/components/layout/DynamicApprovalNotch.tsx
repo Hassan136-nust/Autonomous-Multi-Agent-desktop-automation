@@ -316,7 +316,7 @@ export const DynamicApprovalNotch: React.FC = () => {
                   ? "Agent Working..."
                   : botState === "finished"
                   ? "Task Completed"
-                  : "HUNTR Notch"}
+                  : "Orbii Notch"}
               </span>
             </div>
 
@@ -370,7 +370,7 @@ export const DynamicApprovalNotch: React.FC = () => {
                           ? "Clarification Needed"
                           : botState === "working"
                           ? "Agent Running"
-                          : "HUNTR Live Notch"}
+                          : "Orbii Live Notch"}
                       </span>
                       {pendingApproval?.riskLevel && (
                         <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">

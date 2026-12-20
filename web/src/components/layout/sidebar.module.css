@@ -1,0 +1,97 @@
+.rail {
+  --row:clamp(33px,calc((100dvh - 206px)/18),56px);
+  --icon: min(44px,calc(var(--row) - 4px));
+  position:fixed;
+  z-index:40;
+  inset:14px auto 14px 14px;
+  width:72px;
+  display:flex;
+  flex-direction:column;
+  padding:10px 0;
+  background:linear-gradient(165deg,#f3eaff 0%,#fff 17%,#fdfcff 79%,#f2edff);
+  border:1px solid white;
+  border-radius:28px;
+  box-shadow:0 0 0 1px #4d207510,0 12px 34px -12px #39256036;
+  overflow:hidden;
+  color:#473c60;
+  font-size:14px;
+  line-height:1.2;
+  text-align:left;
+  white-space:nowrap;
+}
+.rail[data-expanded=true] {
+  width:min(248px,calc(100vw - 28px));
+  box-shadow:0 0 0 1px #4d207510,0 20px 48px -12px #39256048;
+}
+.rail button {cursor:pointer}
+.rail nav {
+  flex:1;
+  min-height:0;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:none;
+  scroll-padding-block:8px;
+}
+.rail nav::-webkit-scrollbar {display:none}
+.rail :is(button,a):focus-visible {outline:2px solid #8051dc;outline-offset:-3px}
+.brand,.item {
+  width:100%;display:flex;align-items:center;position:relative;
+  background:none;border:0;gap:14px;padding:0 0 0 25px;
+  font-weight:550;letter-spacing:-.02em;
+}
+.brand {flex:none;height:52px;padding:0 20px 0 14px;gap:9px}
+.mascot {width:42px;height:42px;flex:none;position:relative}
+.mascot img {width:100%;height:100%;filter:drop-shadow(0 3px 3px #6836ae30)}
+.mascot svg {position:absolute;right:-4px;top:-1px;color:#8b4ded;fill:white}
+.wordmark {font-size:24px;font-weight:800;letter-spacing:-.065em;color:#291d3d}
+.brand>svg {margin-left:auto;flex:none;color:#7857ab}
+.divider {height:24px;display:flex;align-items:center;position:relative}
+.divider::before {content:"";position:absolute;left:19px;width:32px;height:1px;background:#ded6ed}
+.divider span {margin-left:22px;color:#76648d;font-size:10px;font-weight:700;letter-spacing:.13em;text-transform:uppercase}
+.item {height:var(--row);isolation:isolate;color:inherit}
+.item svg {flex:none;fill:#b194eb21}
+.item::before {
+  content:"";position:absolute;z-index:-1;left:calc(35px - var(--icon)/2);right:calc(35px - var(--icon)/2);
+  top:50%;translate:0 -50%;height:var(--icon);border-radius:14px;
+}
+.item:hover::before {background:#eee7fc}
+.item:hover {color:#6c35bd}
+.item[aria-current=page] {font-weight:650;color:white}
+.item[aria-current=page]::before {
+  background:linear-gradient(130deg,#9c6df2,#7140ca 62%,#6231b5);
+  box-shadow:inset 0 1px 1px #fff5,0 4px 11px -3px #783cd882;
+}
+.item[aria-current=page] svg {fill:#ffffff26;stroke-width:2.1}
+.item[aria-current=page]::after {
+  position:absolute;content:"";left:2px;height:19px;width:4px;border-radius:50px;background:#9363ec;
+}
+.bottom {border-top:1px solid #7259921f;flex:none;padding-top:5px}
+.bottom button:hover {color:#ac2f58}
+.bottom button:hover::before {background:#ffe9ef}
+.bottom button:disabled {opacity:.55}
+.rail[data-expanded=false] :is(.item span,.wordmark,.brand>svg,.divider span),
+.rail[data-expanded=true] .divider::before {opacity:0;pointer-events:none}
+.rail[data-expanded=true] .item::before {left:12px;right:12px}
+@media(max-height:680px) {
+  .rail {inset-block:6px;padding:5px 0;--row:34px;--icon:31px}
+  .brand {height:42px}
+  .divider {height:18px}
+  .item::before {border-radius:11px}
+  .mascot img {scale:.86}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .rail {transition:width .28s cubic-bezier(.2,.78,.24,1),box-shadow .25s}
+  .item span,.divider span,.divider::before,.wordmark,.brand>svg {transition:opacity .14s}
+  .rail[data-expanded=true] :is(.item span,.wordmark,.brand>svg,.divider span) {transition-delay:.08s}
+  .item::before {transition:background-color .2s,left .2s,right .2s}
+  .item svg {transition:transform .25s cubic-bezier(.2,.7,.3,1.6)}
+  .item:hover svg {transform:translateY(-1px) rotate(-8deg) scale(1.12)}
+  .item:active svg {transform:scale(.9)}
+  .mascot svg {animation:twinkle 3.8s ease-in-out infinite}
+  .rail[data-expanded=true] .mascot img {animation:hello .55s ease-in-out}
+  .item[aria-current=page] svg {animation:pop .4s ease-out}
+}
+@keyframes twinkle {0%,60%,100%{transform:rotate(-10deg) scale(.75)}78%{transform:rotate(18deg) scale(1.15)}}
+@keyframes hello {30%{transform:translateY(-3px) rotate(-10deg)}65%{transform:rotate(8deg)}}
+@keyframes pop {0%{transform:scale(.8)}60%{transform:scale(1.15)}}

@@ -1,0 +1,106 @@
+.stage:global(.gh-orbits) {
+  display: grid;
+  opacity: 1;
+  left: 64%;
+  pointer-events: none;
+}
+.character {
+  display: block;
+  position: relative;
+  width: clamp(128px, 14vw, 178px);
+  aspect-ratio: 1;
+  background: url("/agents/workspace-crew.png") no-repeat;
+  background-size: 200% 200%;
+  filter: drop-shadow(0 9px 9px #150e333b);
+}
+.character[data-role="fixes"] { background-position: 100% 0; }
+.character[data-role="email"] { background-position: 0 100%; }
+.character[data-role="meeting"] { background-position: 100% 100%; }
+.stage .character[data-working=true] { margin-bottom: 22px; }
+.character svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.stage .character svg { filter: drop-shadow(0 1px 1px #39214c33); }
+.caption, .dock {
+  background: #281c3fee;
+  color: white;
+  border: 1px solid #f4e8ff45;
+  border-radius: 24px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px #1e103428;
+}
+.caption {
+  position: absolute;
+  top: calc(50% + clamp(54px, 6vw, 78px));
+  padding: 5px 13px;
+}
+.caption:empty { display: none; }
+.dock {
+  position: fixed;
+  z-index: 38;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 18px 4px 7px;
+  border-radius: 40px;
+}
+.dock .character { width: 58px; }
+.cursor { transform: translate(32px,70px); }
+@media (max-width: 840px) {
+  .stage:global(.gh-orbits) { left: 69%; }
+  .stage:global(.gh-orbits) i { width: 150px; height: 86px; }
+  :global(.gh-hero):has(.stage) :global(.gh-intro) { width: 68%; }
+}
+@media (max-width: 640px) {
+  :global(.gh-shell) :global(.gh-hero):has(.stage) {
+    padding: 20px;
+    flex-direction: column-reverse;
+    text-align: center;
+  }
+  .stage:global(.gh-orbits) { position: relative; inset: auto; width: 100%; height: 135px; }
+  .stage .character { width: 110px; }
+  .caption { top: auto; bottom: 0; }
+  :global(.gh-hero):has(.stage) :global(.gh-intro) { width: 100%; }
+  :global(.gh-hero):has(.stage) :global(.gh-intro) p { margin-inline: auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .character[data-working=false] { animation: breathe 4.5s ease-in-out infinite; }
+  .gear { transform-origin: 45px 69px; animation: turn 2s linear infinite; }
+  .sparks { animation: flash 1s ease infinite; }
+  .letter { animation: sort 1.9s ease-in-out infinite both; }
+  .character g:nth-child(2) > .letter { animation-delay: -.95s; }
+  .diff, .note { stroke-dasharray: 1; animation: first 3s linear infinite; }
+  .diff:nth-of-type(3), .note:nth-child(2) { animation-name: second; }
+  .note:nth-child(3) { animation-name: third; }
+  .cursor { animation: write 3s linear infinite; }
+  .thought { animation: think 1.25s ease-in-out infinite; }
+  .scan { animation: scan 1.5s ease-in-out infinite alternate; }
+}
+@keyframes breathe {
+  50% { transform: translateY(-5px) rotate(2deg); }
+}
+@keyframes think { 35% { transform: translateY(-2px); opacity: .35; } }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes flash { 0%, 38%, 100% { opacity: 0; } 50%, 73% { opacity: 1; } }
+@keyframes sort {
+  0% { transform: translateY(-35px) scale(.6); opacity: 0; }
+  20%, 48% { opacity: 1; }
+  70%, 100% { transform: translateY(14px) scale(.95); opacity: 0; }
+}
+@keyframes first { 0%, 98% { stroke-dashoffset: 1; } 20%, 90% { stroke-dashoffset: 0; } }
+@keyframes second { 0%, 27%, 98% { stroke-dashoffset: 1; } 47%, 90% { stroke-dashoffset: 0; } }
+@keyframes third { 0%, 54%, 98% { stroke-dashoffset: 1; } 74%, 90% { stroke-dashoffset: 0; } }
+@keyframes scan { to { transform: translateY(18px); } }
+@keyframes write {
+  0%, 100% { transform: translate(23px,60px); }
+  20% { transform: translate(38px,60px); }
+  27% { transform: translate(23px,65px); }
+  47% { transform: translate(38px,65px); }
+  54% { transform: translate(23px,70px); }
+  74% { transform: translate(32px,70px); }
+  84%, 90% { transform: translate(40px,68px) rotate(-16deg); }
+}
