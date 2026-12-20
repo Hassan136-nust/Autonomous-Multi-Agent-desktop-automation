@@ -1,0 +1,158 @@
+.page {background:#f6f4fc;min-height:100svh;padding:24px 3vw 72px max(110px,7vw);color:#27203a}
+.shell,.panel,.guide {display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.shell {max-width:1400px;margin:auto}
+.shell header,.buttons,.shell button,.buttons a,.buttons label,.shell h2,.summary,.changes label,.changes small,.camera {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.shell header,.summary {justify-content:space-between}
+.shell h1,.shell h2,.empty strong {font-weight:670;letter-spacing:-.05em;line-height:1.1}
+.shell h1 {font-size:clamp(32px,3.2vw,50px)}
+.shell h1 em {font-family:Georgia,serif;font-weight:400;color:#7236c2}
+.shell h2,.empty strong {font-size:22px}
+.shell button,.buttons label,.buttons a {cursor:pointer;border-radius:14px;padding:10px 14px;font-weight:600;font-size:14px;justify-content:center;background:#f3effb;color:#573e85;overflow-wrap:anywhere}
+.shell button:disabled {opacity:.5;cursor:default}
+.shell button:hover:enabled,.buttons a:hover,.buttons label:hover,.buttons label:focus-within,.buttons button[aria-pressed=true] {background:#e2d4ff}
+.shell svg:not(.routes) {width:18px;height:18px;flex-shrink:0}
+.header button {background:white}
+.shell .primary,.shell .apply {background:#402270;color:white}
+.shell .primary:hover:enabled,.shell .apply:hover:enabled {background:#6337b9}
+.grid {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(350px,1fr);gap:16px}
+.panel,.spatial,.guide,.error {border-radius:26px;background:white;padding:22px;box-shadow:0 6px 24px #36186907;border:1px solid #eae4f3}
+.panel {align-content:start}
+.panel header > span,.spatial header span {background:#f0ebff;font-size:12px;padding:6px 12px;border-radius:20px;color:#5e4194;font-weight:600}
+.shell small,.panel p {color:#685f79;font-size:14px;line-height:1.5}
+.shell {position:relative}
+.spatial {display:flex;flex-direction:column;overflow:hidden;background:linear-gradient(155deg,#211b43,#201638 56%,#15152f);color:white;isolation:isolate;position:relative}
+.sky,.aurora,.floor,.routes,.action,.character {position:absolute;inset:0;pointer-events:none}
+.sky {overflow:hidden;z-index:-1}
+.aurora {inset:-20%;background:radial-gradient(ellipse at 22% 44%,#3675aa80,transparent 36%),radial-gradient(ellipse at 66% 42%,#8a45c790,transparent 45%),radial-gradient(ellipse at 48% 74%,#7940bfa0,transparent 35%)}
+.sky i {position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 9px 2px #ddbcff;opacity:.5}
+.sky i:nth-of-type(4n) {width:12px;height:12px;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)}
+.floor {inset:35% -50% -30%;background:linear-gradient(90deg,#bba6fc2b 1px,transparent 1px),linear-gradient(#bba6fc33 1px,transparent 1px);background-size:58px 48px;transform:perspective(270px) rotateX(58deg);mask-image:linear-gradient(transparent,#000 55%,transparent 80%)}
+.spatial header span {color:#eee5ff;background:#ffffff16}
+.stage {position:relative;min-height:398px;flex:1;container-type:inline-size}
+.routes {width:100%;height:100%;stroke:#d6bfff70;fill:none;stroke-width:2;stroke-dasharray:3 7;stroke-linecap:round}
+.routes path[data-active=true] {stroke:#99fff4;stroke-width:3;filter:drop-shadow(0 0 1px #6bfff5)}
+.stage .agent {position:absolute;top:32%;translate:-50% -50%;width:32%;background:none;flex-direction:column;color:white;gap:2px;padding:5px}
+.stage .agent:hover:enabled {background:none}
+.agent[data-station="coding"] {--light:#6df2dc}
+.agent[data-station="organize"] {--light:#ffc18b}
+.agent[data-station="security"] {--light:#ffe788}
+.figure {width:min(81%,145px);aspect-ratio:1;position:relative;margin-bottom:16px}
+.character {filter:drop-shadow(0 10px 10px #180f4560);transform-origin:center bottom}
+.platform {position:absolute;left:0;bottom:-4%;height:19%;width:100%;border-radius:50%;color:var(--light);background:radial-gradient(ellipse,#281c4b 20%,#604982 57%,currentColor 95%);border:2px solid currentColor;box-shadow:0 4px 0 #41265d,0 6px 0 #b4a1ff77,0 10px 20px #0f0a30}
+.platform::before,.platform::after {content:"";position:absolute;inset:-22% -8%;border:1px solid currentColor;opacity:.5;border-radius:50%}
+.platform::after {inset:14%;border-style:dashed}
+.agent:is(:hover,[data-active=true]) .platform {box-shadow:0 0 22px currentColor,0 5px 0 #634799}
+.agent:is(:hover,[data-active=true]) .character {transform:translateY(-7%) scale(1.06);filter:drop-shadow(0 0 12px #eddcff7a)}
+.action {z-index:2;--beat:3.6s}
+.action svg:first-child {display:block;width:38%;height:auto;position:absolute;left:-14%;top:-4%;rotate:-9deg;filter:drop-shadow(0 6px 4px #120e3640)}
+.agent b {font-size:clamp(14px,2.7cqw,18px);background:#23193ee8;padding:3px 12px;border-radius:16px}
+.agent[data-active=true] b {background:var(--light);color:#241a41}
+.agent small {color:#f1eaff;background:#35245d88;padding:1px 6px;border-radius:9px;font-size:13px}
+.portal,.clock,.burst,.stage .folder {position:absolute;left:50%;top:80%;translate:-50% -50%}
+.portal {width:min(42%,240px);height:50px;top:87%;pointer-events:none}
+.portal i {position:absolute;inset:0;border-radius:50%;border:1px solid #dfbaff7a;box-shadow:0 0 16px #ceb5ff3b}
+.portal i:nth-child(2) {inset:14%;border-color:#ffeaff}
+.portal i:last-child {inset:25%;background:#ca94fe88;filter:blur(5px)}
+.stage .folder,.stage .folder:hover:enabled {width:clamp(74px,16cqw,106px);padding:0;background:none;touch-action:none;cursor:grab;user-select:none;z-index:4}
+.fileBox {display:block;position:relative;width:100%;aspect-ratio:1.44;background:#d68630;border-radius:10px;box-shadow:0 10px 18px #24184555;perspective:250px}
+.fileBox::before {content:"";position:absolute;top:-11%;left:0;width:46%;height:30%;border-radius:8px;background:#d68630}
+.fileBox i {position:absolute;inset:-6% 9% 12%;border-radius:6px;background:#d6c4ff;rotate:-7deg;box-shadow:0 -1px 3px #7f4b3929}
+.fileBox i:nth-child(2) {rotate:6deg;background:#ffe2ec}
+.fileBox i:nth-child(3) {rotate:0deg;top:1%;background:white}
+.fileBox b {position:absolute;inset:14% 0 0;display:grid;place-items:center;color:#633511;border-radius:11px;background:linear-gradient(#ffdb83,#ffad44);box-shadow:inset 0 2px #fff2b0,0 3px #da7027;transform:rotateX(-14deg);transform-origin:bottom}
+.folder:hover .fileBox b {transform:rotateX(-36deg)}
+.folder:hover .fileBox i {translate:0 -14%}
+.spatial[data-drag=true] .fileBox {rotate:-10deg;scale:.8}
+.clock {width:clamp(104px,23cqw,148px);aspect-ratio:1;border-radius:50%;border:2px dashed #9dffed;box-shadow:0 0 18px #77ffe259,inset 0 0 26px #84ffe44a;pointer-events:none}
+.clock i {position:absolute;bottom:50%;left:49%;width:2%;height:49%;transform-origin:bottom;background:white;border-radius:4px}
+.clock i+i {rotate:100deg;height:43%}
+.burst {pointer-events:none}
+.burst i {position:absolute;width:6px;height:10px;background:#ffe686;border-radius:3px;opacity:0}
+.burst i:nth-child(even) {background:#78ffdf}
+.delivery {position:absolute;inset:0;pointer-events:none;z-index:12;overflow:hidden}
+.delivery>* {position:absolute;opacity:0}
+.delivery b {display:grid;place-items:center;width:40px;height:46px;border-radius:10px;background:white;color:#6334b7;box-shadow:0 0 24px #ceaaff;z-index:1}
+.delivery i {width:9px;height:9px;background:#acfff1;border-radius:50%;box-shadow:0 0 14px #b1fff4}
+.delivery i:nth-child(odd) {width:6px;height:6px;background:#ffdd7c}
+.cursor {pointer-events:none;z-index:5;position:absolute;translate:-50% -50%;height:22px;width:22px;background:#70ffe0aa;box-shadow:0 0 20px #77ffe3;border:3px solid white;border-radius:50%}
+.hint {font-size:14px;text-align:center;color:#f2eaff}
+.empty {min-height:340px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;text-align:center}
+.empty > div {width:135px;aspect-ratio:1}
+.empty p {max-width:34ch}
+.changes {overflow:auto;max-height:310px;display:grid;gap:12px}
+.changes article {border:1px solid #e7def1;border-radius:16px;padding:14px;min-width:0;display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.changes label {font-size:14px;font-weight:650;overflow-wrap:anywhere;cursor:pointer}
+.changes input {accent-color:#673fc5;width:17px;height:17px}
+.changes small {color:#157258;font-size:12px}
+.shell pre {padding:12px;overflow:auto;max-height:270px;background:#231e33;color:#eee9ff;font-size:13px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.shell pre span[data-sign="+"] {color:#8cfad0}
+.shell pre span[data-sign="-"] {color:#ff9fb7}
+.timeline {display:flex;gap:10px;overflow-x:auto;position:relative;padding-bottom:3px}
+.timeline button {display:grid;justify-items:start;min-width:150px;flex:none;gap:3px;padding:12px 18px}
+.timeline button span {font-size:11px;opacity:.8}
+.timeline button[aria-pressed=true],.timeline button[aria-pressed=true]:hover {background:#51308d;color:white}
+.guide {display:block;background:#fff9e7;line-height:1.75;font-size:15px}
+.guide > button {float:right}
+.guide p {margin-bottom:10px}
+.error {color:#972347;display:flex;align-items:center;gap:12px}
+.camera {margin-top:14px;background:#201834;border-radius:16px;padding:10px;flex-wrap:nowrap}
+.camera small {display:block;color:#ebe3ff;margin-top:5px;font-size:12px}
+.camera progress {display:block;height:7px;width:100%;accent-color:#79eaca}
+.video {width:34%;max-width:185px;flex:none;position:relative;aspect-ratio:4/3;background:#110c21;border-radius:12px;overflow:hidden}
+.video video,.video canvas {position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1)}
+@media(prefers-reduced-motion:no-preference) {
+ .aurora {animation:drift 14s ease-in-out infinite alternate}
+ .sky i {animation:star 4s ease-in-out infinite}
+ .sky i:nth-of-type(3n) {animation-duration:6s}
+ .routes path[data-active=true] {animation:flow .64s linear infinite}
+ .agent:is(:hover,[data-active=true]) .platform::before {animation:ripple 1.8s ease-out infinite}
+ .portal i:first-child {animation:ripple 3s ease-out infinite}
+ .character,.fileBox b,.fileBox i,.platform {transition:transform .35s,translate .35s,box-shadow .35s}
+ .spatial[data-drag=false] .fileBox {animation:floatFile 3.4s ease-in-out infinite}
+ .spatial[data-drag=false] .agent[data-active=true] .character {animation:catchFile .72s .42s ease-out}
+ .action svg:first-child {animation:pop .65s ease-out backwards}
+ .clock {animation:reverseTime 12s linear infinite}
+ .clock i {animation:reverseTime 3s linear infinite}
+ .clock i+i {animation-duration:8s}
+ .spatial[data-rewind=true] .floor {animation:rewind 1.2s ease-out}
+ .burst i {animation:burst 1.25s ease-out .12s}
+ .changes article {animation:reveal .45s ease-out backwards}
+ .changes article:nth-child(2) {animation-delay:.08s}
+ .changes article:nth-child(n+3) {animation-delay:.16s}
+ .shell[data-effect="restored"] .clock {animation:collapse 1.4s ease-in forwards}
+ .shell[data-effect="saved"] .timeline button:last-child,.shell[data-effect="restored"] .timeline button:last-child {animation:stamp .75s ease-out}
+ .timeline button {transition:background .25s}
+}
+@keyframes drift {to{transform:translate(-7%,5%) rotate(-12deg) scale(1.12)}}
+@keyframes star {0%,100%{opacity:.15;scale:.6}50%{opacity:.95;scale:1.15}}
+@keyframes flow {to{stroke-dashoffset:-30}}
+@keyframes ripple {from{scale:.83;opacity:.9}to{scale:1.34;opacity:0}}
+@keyframes floatFile {50%{translate:0 -7%;rotate:2deg}}
+@keyframes catchFile {22%{translate:0 5%;rotate:-4deg}55%{translate:0 -9%;rotate:5deg}80%{translate:0 2%}}
+@keyframes pop {from{transform:scale(.15);opacity:0}70%{transform:scale(1.15)}}
+@keyframes reverseTime {to{transform:rotate(-360deg)}}
+@keyframes rewind {from{background-position:0 144px}}
+@keyframes collapse {to{transform:rotate(-480deg) scale(.2);opacity:0}}
+@keyframes burst {0%{opacity:0;transform:translateY(-25px)}20%{opacity:1}100%{opacity:0;transform:translateY(-122px) rotate(225deg)}}
+@keyframes reveal {from{transform:translateY(12px);opacity:.4}}
+@keyframes stamp {0%{transform:scale(.75)}60%{transform:scale(1.04)}}
+@media(max-width:1000px){
+ .grid {grid-template-columns:minmax(0,1fr)}
+ .empty {min-height:180px}
+ .empty > div {width:82px}
+}
+@media(max-width:720px){
+ .page {padding:16px 10px 50px 96px}
+ .panel,.spatial {padding:14px;border-radius:20px}
+ .shell h2,.empty strong {font-size:18px}
+ .buttons {gap:5px}
+ .buttons button,.buttons a,.buttons label {font-size:12px;padding:8px}
+ .stage {min-height:268px}
+ .agent small {display:none}
+ .agent b {font-size:12px;padding:3px}
+ .stage .agent {padding:0}
+ .stage .folder {font-size:12px}
+ .camera {flex-wrap:wrap}
+ .video {width:100%}
+ .hint {font-size:12px}
+}
