@@ -3,18 +3,21 @@
 Workflows & Multi-Agent Swarm API Router
 """
 
+import asyncio
+from app.agents.llm import LLMFactory
 from fastapi import APIRouter, HTTPException, Request, Depends
 from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 from app.agents.orchestrator import chief_of_staff
-from app.agents.react_agent import run_react_workflow
+from app.agents.react_agent import ModelUnavailable, final_answer, run_react_workflow
 from app.api.auth import get_current_user
 from datetime import datetime, timedelta, timezone
 import jwt
 from app.config import settings
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from typing import Literal
-from app.database.models import Project, WorkflowDispatch
+from app.database.models import Project, Workflow, WorkflowDispatch
 from app.database.session import get_db
 from app.services.workflow_service import WorkflowPersistenceService
 from app.observability.metrics import ACTIVE_WORKFLOWS, logger
@@ -89,6 +92,33 @@ class WorkspaceFixRequest(BaseModel):
 class ProvideInputRequest(BaseModel):
     answer: str = Field(..., min_length=1, description="Human clarification answer")
     selected_file: Optional[str] = Field(default=None)
+
+
+class PlanPreview(BaseModel):
+    goal: str = Field(min_length=1, max_length=16000)
+
+
+@router.post("/preview")
+async def preview_plan(req: PlanPreview):
+    """Draft suggestions without creating a workflow or binding execution tools."""
+    if not req.goal.strip():
+        raise HTTPException(422, "Enter a task first.")
+    model = LLMFactory.get_chat_model()
+    if model is None:
+        raise HTTPException(503, "Configure Groq or Gemini to preview a plan.")
+    try:
+        message = await asyncio.wait_for(model.ainvoke([
+            ("system", "Write a short numbered plan for this specific request in the user's language. "
+             "Give concrete actions and the expected result. Mention missing inputs. "
+             "Do not execute the task or claim to have performed actions."),
+            ("human", req.goal.strip()),
+        ]), timeout=45)
+        plan = final_answer(message)
+    except Exception:
+        raise HTTPException(502, "Could not generate a plan. Check the model connection.")
+    if not plan:
+        raise HTTPException(502, "The model returned no plan. Try a shorter request.")
+    return {"plan": plan}
 
 
 @router.post("")
@@ -199,8 +229,14 @@ async def run_workflow_react(workflow_id: str):
     if not state:
         raise HTTPException(status_code=404, detail="Workflow not found")
 
-    result = await run_react_workflow(workflow_id=workflow_id, goal=state.goal)
-    state.status = "completed"
+    try:
+        result = await run_react_workflow(workflow_id=workflow_id, goal=state.goal)
+    except ModelUnavailable as exc:
+        result = {"status": "failed", "error": str(exc), "output": ""}
+    except Exception as exc:
+        logger.warning(f"Agent run failed ({type(exc).__name__})")
+        result = {"status": "failed", "error": "The agent could not finish. Check the model connection and retry.", "output": ""}
+    state.status = result["status"]
     state.artifacts["react_output"] = result
     ACTIVE_WORKFLOWS.dec()
     await chief_of_staff.persist_state(state)
@@ -212,6 +248,20 @@ async def get_active_workflow_summary(request: Request):
     """Returns the currently active / paused workflow for Desktop <-> Web synchronization."""
     active = await chief_of_staff.get_active_summary(tenant_id=request.state.tenant_id)
     return {"active_workflow": active}
+
+
+@router.get("/history")
+async def workflow_history(request: Request, db=Depends(get_db)):
+    """Recently finished goals, without checkpoints or tool output."""
+    rows = await db.execute(
+        select(Workflow.id, Workflow.project_id, Workflow.goal, Workflow.mode,
+               Workflow.status, Workflow.updated_at)
+        .where(Workflow.tenant_id == request.state.tenant_id,
+               Workflow.status.in_(("completed", "failed", "stopped", "rejected", "cancelled")))
+        .order_by(Workflow.updated_at.desc(), Workflow.id.desc())
+        .limit(50)
+    )
+    return {"workflows": [dict(row) for row in rows.mappings()]}
 
 
 @router.get("/{workflow_id}")
