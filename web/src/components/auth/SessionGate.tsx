@@ -1,8 +1,12 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { API_BASE_URL } from "@/lib/api";
+
+type Viewer = "unknown" | "member" | "guest";
+const ViewerContext = createContext<Viewer>("unknown");
+export const useViewer = () => useContext(ViewerContext);
 
 export function leaveWorkspace() {
   sessionStorage.removeItem("huntr:goal-draft");
@@ -15,11 +19,14 @@ export function leaveWorkspace() {
 
 export function SessionGate({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const publicPage = ["/", "/login", "/signup"].includes(path);
+  const home = path === "/";
+  const authPage = path === "/login" || path === "/signup";
+  const [viewer, setViewer] = useState<Viewer>("unknown");
   const [status, setStatus] = useState<"checking" | "ready" | "offline">("checking");
 
   useEffect(() => {
-    if (publicPage) {
+    if (authPage) {
+      setViewer("unknown");
       setStatus("checking");
       return;
     }
@@ -34,23 +41,35 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
           credentials: "include", cache: "no-store", signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        if (response.status === 401) return leaveWorkspace();
-        if (response.ok) lastChecked = Date.now();
-        if (!background) setStatus(response.ok ? "ready" : "offline");
+        if (response.status === 401) {
+          setViewer("guest");
+          if (!home) leaveWorkspace();
+          return;
+        }
+        if (response.ok) {
+          setViewer("member");
+          lastChecked = Date.now();
+        }
+        if (!home && !background) setStatus(response.ok ? "ready" : "offline");
       } catch {
-        if (!background && !controller.signal.aborted) setStatus("offline");
+        if (!home && !background && !controller.signal.aborted) setStatus("offline");
       } finally {
         checking = false;
       }
     }
-    void check();
+    if (home) setStatus("checking");
+    void check(home);
     const channel = new BroadcastChannel("huntr-auth");
-    channel.onmessage = ({ data }) => { if (data === "logout") leaveWorkspace(); };
+    channel.onmessage = ({ data }) => {
+      if (data !== "logout") return;
+      if (!home) return leaveWorkspace();
+      setViewer("guest");
+    };
     const onShow = (event: PageTransitionEvent) => { if (event.persisted) void check(); };
     window.addEventListener("pageshow", onShow);
     const recheck = () => void check(true);
     const renewIfActive = () => {
-      if (!document.hidden && Date.now() - lastChecked >= 6 * 60 * 60 * 1000) recheck();
+      if (!document.hidden && (home || Date.now() - lastChecked >= 6 * 60 * 60 * 1000)) recheck();
     };
     const timer = window.setInterval(renewIfActive, 6 * 60 * 60 * 1000);
     document.addEventListener("visibilitychange", renewIfActive);
@@ -63,9 +82,11 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
       window.removeEventListener("pageshow", onShow);
       window.removeEventListener("huntr:check-session", recheck);
     };
-  }, [publicPage]);
+  }, [home, authPage]);
 
-  if (publicPage || status === "ready") return children;
+  if (home || authPage || status === "ready") {
+    return <ViewerContext.Provider value={viewer}>{children}</ViewerContext.Provider>;
+  }
   return (
     <main className="m-auto text-sm text-[#585066]" role="status">
       {status === "checking" ? "Checking your session…" : (
