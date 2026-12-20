@@ -120,8 +120,8 @@ export default function Routines(){
     log("Memory updated · "+step.source+" → "+target.trim());
     await learnedPlan();
   }
-  return <TaskWorkspace title="Desktop routines" section="LOCAL AUTOMATION" intro="Teach HUNTR how you organize files. It uses saved examples and corrections to plan the next folder." icon={<FolderSync size={44}/>}>
-    <section className="gh-account"><FolderOpen aria-hidden="true"/><div><strong>{folder?.name || "Local folder"}</strong><p>File contents stay in your browser. HUNTR compares relative paths and content fingerprints.</p></div>
+  return <TaskWorkspace title="Desktop routines" section="LOCAL AUTOMATION" intro="Teach Orbii how you organize files. It uses saved examples and corrections to plan the next folder." icon={<FolderSync size={44}/>}>
+    <section className="gh-account"><FolderOpen aria-hidden="true"/><div><strong>{folder?.name || "Local folder"}</strong><p>File contents stay in your browser. Orbii compares relative paths and content fingerprints.</p></div>
       {embedded?<a className="gh-secondary" href="/routines" target="_blank" rel="noreferrer">Open folder picker in browser ↗</a>:
       <button className="gh-secondary" disabled={busy||!!before} onClick={()=>act(async()=>{const f=await pickFolder();setFolder(f);setPlan(undefined);setDone([]);})}>{folder?"Change folder":"Choose folder"}</button>}</section>
     <section className="routine-activity" aria-label="Routine activity"><div className="routine-status"><Activity size={18}/><h2>Routine activity</h2><span data-active={!!before||busy}>{before?"Recording":busy?"Working":"Idle"}</span></div>
@@ -142,7 +142,7 @@ export default function Routines(){
           {(["source","target"] as const).map(k=><label key={k}>{k==="source"?"Source":"Destination"}<input value={s[k]} onChange={e=>setSteps(steps.map((v,j)=>i===j?{...v,[k]:e.target.value}:v))}/></label>)}
           <button onClick={()=>setSteps(steps.filter((_,j)=>j!==i))}>Remove step</button></section>)}
         <button className="gh-action" disabled={!name.trim()||steps.some(s=>!s.source.trim()||!s.target.trim())} onClick={()=>act(save)}>Save routine</button></fieldset>}
-    </section><section className="gh-setup"><h2>Routine Agent</h2><p>Select the routine you taught HUNTR. The agent looks for similar filenames and repeated patterns in the current folder.</p><label>Saved routine<select disabled={busy||!!before} value={selected} onChange={e=>{setSelected(e.target.value);setPlan(undefined);setCorrection(undefined);setDone([]);}}><option value="">Select a routine</option>{recipes.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+    </section><section className="gh-setup"><h2>Routine Agent</h2><p>Select the routine you taught Orbii. The agent looks for similar filenames and repeated patterns in the current folder.</p><label>Saved routine<select disabled={busy||!!before} value={selected} onChange={e=>{setSelected(e.target.value);setPlan(undefined);setCorrection(undefined);setDone([]);}}><option value="">Select a routine</option>{recipes.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
       <div className="fix-actions"><button className="gh-action" disabled={!selected||!folder||busy||!!before} onClick={()=>act(learnedPlan)}>Plan from memory</button>
         <button className="gh-secondary" disabled={!selected||!folder||busy||!!before} onClick={()=>act(preview)}>Preview exact replay</button></div>
       {plan?.map((s,i)=><div className="task-step" key={i}><strong>{actions[s.action]}</strong><p>{s.source} → {s.target}</p><p className={s.reason?"gh-error":undefined}>{s.reason||"Ready to apply"}</p>

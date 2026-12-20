@@ -1,7 +1,7 @@
 "use client";
 import { useEffect,useState } from "react";
 import Link from "next/link";
-import { CalendarDays } from "lucide-react";
+import { WorkspaceAgent } from "@/components/layout/WorkspaceAgent";
 import { TaskWorkspace } from "@/components/layout/TaskWorkspace";
 import { API_BASE_URL,apiFetch } from "@/lib/api";
 
@@ -12,29 +12,30 @@ const groups=[["agenda","Agenda"],["questions","Open questions"],["commitments",
 export default function MeetingPrep(){
   const [messages,setMessages]=useState<Message[]>([]),[chosen,setChosen]=useState<string[]>([]);
   const [brief,setBrief]=useState<Brief>(),[title,setTitle]=useState(""),[description,setDescription]=useState("");
-  const [starts,setStarts]=useState(""),[minutes,setMinutes]=useState(30),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [starts,setStarts]=useState(""),[minutes,setMinutes]=useState(30),[activity,setActivity]=useState(""),[error,setError]=useState("");
+  const busy = Boolean(activity);
   useEffect(()=>{try{
     const m:Message[]=JSON.parse(sessionStorage.getItem("orrery:meeting-input")||"[]");
     sessionStorage.removeItem("orrery:meeting-input");
     if(m.length){setMessages(m);setChosen([m[0].id]);setTitle(m[0].subject);}
   }catch{setError("Choose the source message again in Email Triage.");}},[]);
   async function prepare(){
-    setBusy(true);setError("");
+    setActivity("Preparing brief");setError("");
     try{
       const b=await apiFetch<Brief>("/api/v1/meeting-prep/brief",{method:"POST",body:JSON.stringify({messages:messages.filter(m=>chosen.includes(m.id))})});
       setBrief(b);setDescription(groups.filter(([k])=>b[k].length).map(([k,label])=>label+"\n"+b[k].map(p=>"• "+p.text+" — "+p.sender).join("\n")).join("\n\n"));
-    }catch(e){setError(e instanceof Error?e.message:"Preparation failed.");}finally{setBusy(false);}
+    }catch(e){setError(e instanceof Error?e.message:"Preparation failed.");}finally{setActivity("");}
   }
   async function download(){
-    setBusy(true);setError("");
+    setActivity("Creating calendar draft");setError("");
     try{
       const r=await fetch(API_BASE_URL+"/api/v1/meeting-prep/calendar",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({title,description,starts:new Date(starts).toISOString(),minutes})});
       if(!r.ok)throw new Error(await r.text());
       const url=URL.createObjectURL(await r.blob());const a=document.createElement("a");a.href=url;a.download="meeting-draft.ics";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    }catch(e){setError(e instanceof Error?e.message:"Download failed.");}finally{setBusy(false);}
+    }catch(e){setError(e instanceof Error?e.message:"Download failed.");}finally{setActivity("");}
   }
-  return <TaskWorkspace title="Meeting preparation" section="EXECUTIVE WORKSPACE" intro="Build a meeting brief from selected emails, check each source and draft a calendar event." icon={<CalendarDays size={44}/>}>
+  return <TaskWorkspace title="Meeting preparation" section="EXECUTIVE WORKSPACE" intro="Build a meeting brief from selected emails, check each source and draft a calendar event." companion={<WorkspaceAgent role="meeting" activity={activity}/> }>
     <div className="fix-grid"><section className="gh-setup"><h2>Source messages</h2><Link href="/email-triage">Open Email Triage ↗</Link>
       {!messages.length && <p>Choose Prepare meeting on a message in your categorized inbox.</p>}
       <fieldset disabled={busy}>{messages.map((m,i)=><article id={"source-"+encodeURIComponent(m.id)} key={m.id} className="task-source">

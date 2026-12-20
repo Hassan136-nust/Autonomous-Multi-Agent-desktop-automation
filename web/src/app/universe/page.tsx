@@ -277,7 +277,7 @@ export default function UniversePage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `huntr-run-report-${workflowId ? workflowId.slice(0, 8) : "latest"}.md`;
+    a.download = `orbii-run-report-${workflowId ? workflowId.slice(0, 8) : "latest"}.md`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success("Downloaded Markdown Run Report");

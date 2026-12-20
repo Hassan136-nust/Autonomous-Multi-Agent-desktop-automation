@@ -80,6 +80,8 @@ export default function ApprovalsPage() {
   }, []);
 
   useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("review");
+    if (requested) setSelectedId(requested);
     fetchPending();
     const timer = setInterval(fetchPending, 4000);
     return () => clearInterval(timer);

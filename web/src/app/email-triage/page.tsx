@@ -1,4 +1,6 @@
 "use client";
+import { WorkspaceAgent } from "@/components/layout/WorkspaceAgent";
+import "@/app/github/workspace.css";
 
 import React, { useCallback, useEffect, useState } from "react";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
@@ -14,7 +16,6 @@ import {
   Inbox,
   KeyRound,
   Loader2,
-  Mail,
   Play,
   RefreshCw,
   Save,
@@ -423,20 +424,19 @@ export default function EmailTriagePage() {
       <HoverSidebar />
 
       <main className="pl-24 pr-8 py-8 max-w-7xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/80 border border-purple-200/70 text-xs font-semibold text-purple-700 mb-2">
-              <Mail className="w-3.5 h-3.5" />
-              NON-CODE AUTOMATION · COST GOVERNOR + HITL GATE
+        <div className="gh-shell">
+          <header className="gh-hero">
+            <WorkspaceAgent role="email" activity={
+              running ? "Sorting inbox" : busyDraftId ? "Updating draft" : savingAccount ? "Saving settings" : ""
+            }/>
+            <div className="gh-intro">
+              <small>Orbii / EXECUTIVE WORKSPACE</small>
+              <h1>Email triage</h1>
+              <p>Sort your inbox, read a five-point briefing and review draft replies before anything is sent.</p>
             </div>
-            <h1 className="text-3xl font-bold tracking-tight">Daily Email / Inbox Triage & Draft Replies</h1>
-            <p className="text-sm text-slate-600 mt-1">
-              Fetches inbox on schedule, categorizes via Tier-1 Cost Governor routing, creates 5-bullet briefing, and gates all external sends behind your approval.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
+          </header>
+        </div>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={loadStatus}
               className="px-3.5 py-2 rounded-xl bg-white/80 hover:bg-white border border-slate-200 text-sm font-medium flex items-center gap-2 cursor-pointer"
@@ -453,7 +453,6 @@ export default function EmailTriagePage() {
               {running ? "Triaging Inbox..." : "Run Inbox Triage Now"}
             </button>
           </div>
-        </div>
 
         {/* Trigger & Schedule Controls */}
         <section className="glass-card rounded-[24px] p-5 grid grid-cols-1 lg:grid-cols-3 gap-5">
