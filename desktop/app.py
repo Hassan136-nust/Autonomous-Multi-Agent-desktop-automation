@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-HUNTR Lightweight Native Desktop App & Outbound Ed25519 Companion
+Orbii Lightweight Native Desktop App & Outbound Ed25519 Companion
 Uses Windows Edge WebView2 (pywebview) + pystray System Tray + Cryptography Ed25519.
 Theme matched to Next.js Web Console (#F5F2FA, #EBE4F7, #1C1921, #583996).
 """
@@ -97,7 +97,7 @@ class CompanionBridge:
         self.public_key = pub_key
         self.fingerprint = fp
         self.device_id: Optional[str] = None
-        self.device_name: str = "HUNTR-Desktop-WebView2"
+        self.device_name: str = "Orbii-Desktop-WebView2"
         self.paired: bool = False
         self.active_project: Optional[Dict[str, Any]] = None
         self._window = None
@@ -473,9 +473,9 @@ def _start_system_tray(bridge: CompanionBridge, window: Any) -> None:
         pystray.MenuItem("Audit & Section 14 Evals", nav("/audit")),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Emergency Kill Switch", kill),
-        pystray.MenuItem("Quit HUNTR Console", quit_app),
+        pystray.MenuItem("Quit Orbii Console", quit_app),
     )
-    tray = pystray.Icon("HUNTR", icon_img, "HUNTR Desktop Console", menu)
+    tray = pystray.Icon("Orbii", icon_img, "Orbii Desktop Console", menu)
     threading.Thread(target=tray.run, daemon=True).start()
 
 
@@ -485,7 +485,7 @@ def launch_desktop_app() -> None:
     server, hud_url = _start_static_hud_server()
     bridge = CompanionBridge()
     window = webview.create_window(
-        title="HUNTR · Autonomous Multi-Agent Desktop Console",
+        title="Orbii · Autonomous Multi-Agent Desktop Console",
         url=hud_url,
         js_api=bridge,
         width=1340,
@@ -498,7 +498,7 @@ def launch_desktop_app() -> None:
     screen_w = bridge._get_screen_width()
     notch_url = hud_url.rsplit("/", 1)[0] + "/notch.html"
     notch_window = webview.create_window(
-        title="HUNTR Coucou Notch",
+        title="Orbii Coucou Notch",
         url=notch_url,
         js_api=bridge,
         width=240,

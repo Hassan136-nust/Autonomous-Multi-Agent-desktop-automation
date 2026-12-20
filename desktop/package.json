@@ -2,7 +2,7 @@
   "name": "huntr-desktop-companion",
   "version": "1.0.0",
   "private": true,
-  "description": "Lightweight Tauri 2 Desktop Companion & Console for HUNTR Multi-Agent Governance Platform",
+  "description": "Lightweight Tauri 2 Desktop Companion & Console for Orbii Multi-Agent Governance Platform",
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "HUNTR Console",
+  "productName": "Orbii Console",
   "version": "1.0.0",
   "identifier": "ai.huntr.desktop",
   "build": {
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "HUNTR · Autonomous Multi-Agent Desktop Console",
+        "title": "Orbii · Autonomous Multi-Agent Desktop Console",
         "width": 1340,
         "height": 860,
         "minWidth": 980,

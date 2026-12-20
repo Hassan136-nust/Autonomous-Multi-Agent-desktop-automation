@@ -1,4 +1,4 @@
-# HUNTR Lightweight Desktop Companion App
+# Orbii Lightweight Desktop Companion App
 
 Theme-matched Windows native desktop wrapper (**#F5F2FA** lavender glassmorphism, **#1C1921** dark plum ink, **#583996** accent) aligned with PDF Sections 9, 12.1, 21.9 & 21.10.
 

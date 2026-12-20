@@ -1,4 +1,4 @@
-/* HUNTR Coucou Desktop Notch — Mochi Squircle Mascot + WAV Sounds + Web/Desktop Approval Sync */
+/* Orbii Coucou Desktop Notch — Mochi Squircle Mascot + WAV Sounds + Web/Desktop Approval Sync */
 
 const BACKEND_CANDIDATES = ["http://127.0.0.1:8010"];
 let activeBackend = BACKEND_CANDIDATES[0];
@@ -254,7 +254,7 @@ function updateNotchUI() {
       : "needs permission";
     syncDot.className = "dot-approval";
     whoDot.style.background = "#f5a524";
-    whoName.textContent = pendingApproval.kind === "email_draft" ? "Email Triage" : "HUNTR Agent";
+    whoName.textContent = pendingApproval.kind === "email_draft" ? "Email Triage" : "Orbii Agent";
     whoSub.textContent = "needs permission";
     riskBadge.textContent = pendingApproval.riskScore
       ? `${pendingApproval.riskLevel} · ${pendingApproval.riskScore}${pendingCount > 1 ? ` (1/${pendingCount})` : ""}`
@@ -269,7 +269,7 @@ function updateNotchUI() {
     compactTitle.textContent = "question";
     syncDot.className = "dot-working";
     whoDot.style.background = "#22d3ee";
-    whoName.textContent = "HUNTR Agent";
+    whoName.textContent = "Orbii Agent";
     whoSub.textContent = "asks";
     riskBadge.classList.add("hidden");
     cardCode.textContent = activeWf.clarifying_prompt || activeWf.goal || "Agent needs input";
@@ -280,7 +280,7 @@ function updateNotchUI() {
     compactTitle.textContent = "working";
     syncDot.className = "dot-working";
     whoDot.style.background = "#3b9eff";
-    whoName.textContent = "HUNTR Agent";
+    whoName.textContent = "Orbii Agent";
     whoSub.textContent = activeWf.status;
     riskBadge.classList.add("hidden");
     cardCode.textContent = activeWf.goal || "Executing workflow...";
@@ -291,7 +291,7 @@ function updateNotchUI() {
     compactTitle.textContent = "coucou";
     syncDot.className = "dot-idle";
     whoDot.style.background = "#22c55e";
-    whoName.textContent = "HUNTR Agent";
+    whoName.textContent = "Orbii Agent";
     whoSub.textContent = "finished";
     riskBadge.classList.add("hidden");
     cardCode.textContent = activeWf.goal || "Workflow completed";
@@ -302,7 +302,7 @@ function updateNotchUI() {
     compactTitle.textContent = "coucou";
     syncDot.className = "dot-idle";
     whoDot.style.background = "#6b7079";
-    whoName.textContent = "HUNTR Agent";
+    whoName.textContent = "Orbii Agent";
     whoSub.textContent = "idle · watching Web & Desktop";
     riskBadge.classList.add("hidden");
     cardCode.textContent = `Synced with ${activeBackend} — no pending approvals.`;

@@ -184,7 +184,7 @@ fn request_and_auto_pair(
     {
         let mut s = state.lock().unwrap();
         s.device_name = if device_name.trim().is_empty() {
-            "HUNTR-Tauri-Desktop".into()
+            "Orbii-Tauri-Desktop".into()
         } else {
             device_name.trim().to_string()
         };
@@ -383,7 +383,7 @@ pub fn run() {
 
     let initial_state = CompanionState {
         device_id: None,
-        device_name: "HUNTR-Desktop-Tauri2".into(),
+        device_name: "Orbii-Desktop-Tauri2".into(),
         public_key: pub_key,
         fingerprint: fp,
         paired: false,
@@ -426,7 +426,7 @@ pub fn run() {
             let aud_item = MenuItem::with_id(app, "audit", "Audit & Section 14 Evals", true, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(app)?;
             let kill_item = MenuItem::with_id(app, "kill", "Emergency Kill Switch (Ctrl+Shift+K)", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit HUNTR Console", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit Orbii Console", true, None::<&str>)?;
 
             let menu = Menu::with_items(
                 app,
@@ -447,7 +447,7 @@ pub fn run() {
                 TrayIconBuilder::new()
                     .icon(icon)
                     .menu(&menu)
-                    .tooltip("HUNTR Multi-Agent Desktop Console")
+                    .tooltip("Orbii Multi-Agent Desktop Console")
                     .on_menu_event(|app, event| match event.id.as_ref() {
                         "hud" => open_route_from_tray(app, "hud"),
                         "dashboard" => open_route_from_tray(app, "/dashboard"),
@@ -494,7 +494,7 @@ pub fn run() {
             navigate_web_route,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running HUNTR Tauri desktop application");
+        .expect("error while running Orbii Tauri desktop application");
 }
 
 #[cfg(test)]

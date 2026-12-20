@@ -1,8 +1,8 @@
 [package]
 name = "huntr-desktop-companion"
 version = "1.0.0"
-description = "HUNTR Multi-Agent Desktop Governance Console & Companion (Tauri 2)"
-authors = ["HUNTR HCI Team"]
+description = "Orbii Multi-Agent Desktop Governance Console & Companion (Tauri 2)"
+authors = ["Orbii HCI Team"]
 edition = "2021"
 
 [lib]

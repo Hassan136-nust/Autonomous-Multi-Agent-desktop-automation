@@ -160,7 +160,7 @@ async function runAutoPair() {
   try {
     const st = await callNative("request_and_auto_pair", {
       backendUrl,
-      deviceName: "HUNTR-Desktop-Workstation",
+      deviceName: "Orbii-Desktop-Workstation",
     });
     renderCompanionStatus(st);
   } catch (err) {
