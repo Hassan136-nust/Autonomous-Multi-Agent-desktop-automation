@@ -6,10 +6,13 @@ Human-Governed Autonomous Multi-Agent Desktop Automation Platform & AI Chief of 
 
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError
 from fastapi.middleware.cors import CORSMiddleware
 import socketio
 
 from app.config import settings
+from app.core.browser_sessions import browser_origins
 from app.core.event_bus import sio
 from app.database.session import init_db
 from app.observability.metrics import ObservabilityMiddleware, metrics_response
@@ -31,6 +34,8 @@ from app.api.github import router as github_router
 from app.api.verified_fixes import router as verified_fixes_router
 from app.api.meeting_prep import router as meeting_prep_router
 from app.api.routines import router as routines_router
+from app.api.studio import router as studio_router
+from app.api.playground import router as playground_router
 from app.api.file_demo import router as file_demo_router
 from app.services.scheduler import daily_scheduler
 
@@ -65,15 +70,17 @@ app.add_middleware(ObservabilityMiddleware)
 app.add_middleware(TokenBucketRateLimiter, capacity=120, refill_rate=2.0)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$|^tauri://localhost$",
+    allow_origins=browser_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-GitHub-Reconnect"],
 )
+
+@app.exception_handler(DBAPIError)
+async def database_unavailable(request, exc):
+    return JSONResponse(status_code=503, content={"detail": "Database unavailable. Please retry later."})
+
 
 @app.get("/metrics", tags=["Observability"])
 async def prometheus_metrics():
@@ -96,6 +103,8 @@ app.include_router(github_router, prefix="/api/v1")
 app.include_router(verified_fixes_router, prefix="/api/v1")
 app.include_router(meeting_prep_router, prefix="/api/v1")
 app.include_router(routines_router, prefix="/api/v1")
+app.include_router(studio_router, prefix="/api/v1")
+app.include_router(playground_router, prefix="/api/v1")
 app.include_router(file_demo_router, prefix="/api/v1")
 
 

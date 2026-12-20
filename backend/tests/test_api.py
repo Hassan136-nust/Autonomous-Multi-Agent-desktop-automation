@@ -4,6 +4,8 @@ Automated Test Suite: FastAPI REST & Gesture Endpoints
 """
 
 import pytest
+from uuid import uuid4
+from app.database.session import init_db
 from httpx import AsyncClient, ASGITransport
 from app.main import app
 
@@ -21,8 +23,11 @@ async def test_health_check_endpoint():
 @pytest.mark.asyncio
 async def test_workflow_api_flow():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        from app.core.security import create_jwt_token
-        client.cookies.set("access_token", create_jwt_token("operator@example.com", "operator", "test-org"))
+        await init_db()
+        login = await client.post("/api/v1/auth/register", json={
+            "email": f"{uuid4().hex}@example.org", "password": uuid4().hex,
+        })
+        login.raise_for_status()
         # 1. Create workflow
         create_res = await client.post("/api/v1/workflows", json={
             "mode": "business_ops",
@@ -43,8 +48,11 @@ async def test_workflow_api_flow():
 @pytest.mark.asyncio
 async def test_touchless_gesture_approval_api():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        from app.core.security import create_jwt_token
-        client.cookies.set("access_token", create_jwt_token("operator@example.com", "operator", "test-org"))
+        await init_db()
+        login = await client.post("/api/v1/auth/register", json={
+            "email": f"{uuid4().hex}@example.org", "password": uuid4().hex,
+        })
+        login.raise_for_status()
         # 1. Create workflow
         create_res = await client.post("/api/v1/workflows", json={
             "mode": "chief_of_staff",
