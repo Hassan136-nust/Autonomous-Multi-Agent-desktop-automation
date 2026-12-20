@@ -67,8 +67,8 @@ def fold(line):
 def calendar(req: CalendarDraft):
     if req.starts.tzinfo is None: raise HTTPException(422,"Select a start time with a time zone.")
     def stamp(dt): return dt.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//HUNTR//Meeting Prep//EN","BEGIN:VEVENT",
-           f"UID:{uuid.uuid4()}@huntr", "DTSTAMP:"+stamp(datetime.now(timezone.utc)),
+    lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Orbii//Meeting Prep//EN","BEGIN:VEVENT",
+           f"UID:{uuid.uuid4()}@orbii", "DTSTAMP:"+stamp(datetime.now(timezone.utc)),
            "DTSTART:"+stamp(req.starts),"DTEND:"+stamp(req.starts+timedelta(minutes=req.minutes)),
            "SUMMARY:"+ical_text(req.title),"DESCRIPTION:"+ical_text(req.description),"STATUS:TENTATIVE","END:VEVENT","END:VCALENDAR"]
     return Response("\r\n".join(map(fold,lines))+"\r\n",media_type="text/calendar",

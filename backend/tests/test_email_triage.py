@@ -1,15 +1,24 @@
 # -*- coding: utf-8 -*-
 import os
+from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.services.mail_profiles import mail_profile_store
 
 
-client = TestClient(app)
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(mail_profile_store, "store_path", str(tmp_path / "profiles.json"))
+    with TestClient(app) as actor:
+        actor.post("/api/v1/auth/register", json={
+            "email": f"{uuid4().hex}@example.org", "password": uuid4().hex,
+        }).raise_for_status()
+        yield actor
 
 
-def test_email_triage_end_to_end_hitl_flow():
+def test_email_triage_end_to_end_hitl_flow(client):
     # 1. Run inbox triage (demo inbox)
     res = client.post(
         "/api/v1/email-triage/run",
@@ -68,7 +77,10 @@ def test_email_triage_end_to_end_hitl_flow():
     assert status_res.json()["latest_run"]["status"] == "completed"
 
 
-def test_email_triage_schedule_configuration():
+def test_email_triage_schedule_configuration(client):
+    client.post("/api/v1/email-triage/mail-config", json={
+        "email": "schedule@example.org", "app_password": uuid4().hex,
+    }).raise_for_status()
     res_9am = client.post(
         "/api/v1/email-triage/schedule",
         json={"enabled": True, "schedule_type": "daily_9am", "source_mode": "demo", "tone": "professional"},
@@ -118,16 +130,12 @@ def test_email_triage_schedule_configuration():
     assert res_manual.json()["next_run_at"] is None
 
 
-def test_per_user_mail_profile_save_persist_and_edit():
-    from app.core.security import create_jwt_token
-
-    alice_jwt = create_jwt_token(subject="alice@company.com", role="user", tenant_id="t1")
-    bob_jwt = create_jwt_token(subject="bob@company.com", role="user", tenant_id="t2")
-
-    # 1. Alice initially has no saved profile
-    client.cookies.set("access_token", alice_jwt)
+def test_per_user_mail_profile_save_persist_and_edit(client):
+    alice = {"email": f"{uuid4().hex}@example.org", "password": uuid4().hex}
+    bob = {"email": f"{uuid4().hex}@example.org", "password": uuid4().hex}
+    client.post("/api/v1/auth/register", json=alice).raise_for_status()
     s0 = client.get("/api/v1/email-triage/status").json()["mail_config"]
-    assert s0["owner_key"] == "alice@company.com"
+    assert s0["owner_key"] == alice["email"]
     assert s0["imap_configured"] is False
 
     # 2. Alice saves her email + App Password
@@ -148,13 +156,13 @@ def test_per_user_mail_profile_save_persist_and_edit():
     assert "abcdefghijklmnop" not in str(saved)
 
     # 3. Bob logs in -> Bob does NOT see Alice's email
-    client.cookies.set("access_token", bob_jwt)
+    client.post("/api/v1/auth/register", json=bob).raise_for_status()
     bob_status = client.get("/api/v1/email-triage/status").json()["mail_config"]
-    assert bob_status["owner_key"] == "bob@company.com"
+    assert bob_status["owner_key"] == bob["email"]
     assert bob_status["imap_configured"] is False
 
     # 4. Alice logs back in -> her saved config persists and can be edited without re-entering password
-    client.cookies.set("access_token", alice_jwt)
+    client.post("/api/v1/auth/login", json=alice).raise_for_status()
     alice_back = client.get("/api/v1/email-triage/status").json()["mail_config"]
     assert alice_back["configured_email"] == "alice.work@gmail.com"
     assert alice_back["from_name"] == "Alice Work"

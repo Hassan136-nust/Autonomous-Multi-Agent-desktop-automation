@@ -4,24 +4,15 @@ Daily Email / Inbox Triage & Draft Replies API Router
 """
 
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 
-from app.core.security import decode_jwt_token
+from app.api.auth import get_current_user
 from app.services.email_triage import email_triage_service
 from app.services.mail_profiles import mail_profile_store
 from app.services.scheduler import daily_scheduler
 
 router = APIRouter(prefix="/email-triage", tags=["Daily Email Triage Automation"])
-
-
-def _resolve_owner_key(request: Request) -> str:
-    token = request.cookies.get("access_token")
-    if token:
-        payload = decode_jwt_token(token)
-        if payload and payload.get("sub"):
-            return str(payload["sub"]).lower().strip()
-    return "default"
 
 
 class SaveMailConfigRequest(BaseModel):
@@ -79,8 +70,8 @@ class DecideDraftRequest(BaseModel):
 
 
 @router.get("/status")
-async def get_triage_status(request: Request):
-    owner_key = _resolve_owner_key(request)
+async def get_triage_status(session=Depends(get_current_user)):
+    owner_key = session["user"]["email"]
     return {
         "scheduler": daily_scheduler.get_status(),
         "mail_config": email_triage_service.get_mail_config_status(owner_key),
@@ -89,8 +80,8 @@ async def get_triage_status(request: Request):
 
 
 @router.post("/mail-config")
-async def save_mail_config(req: SaveMailConfigRequest, request: Request):
-    owner_key = _resolve_owner_key(request)
+async def save_mail_config(req: SaveMailConfigRequest, session=Depends(get_current_user)):
+    owner_key = session["user"]["email"]
     try:
         profile = mail_profile_store.save_profile(
             owner_key,
@@ -108,15 +99,15 @@ async def save_mail_config(req: SaveMailConfigRequest, request: Request):
 
 
 @router.delete("/mail-config")
-async def delete_mail_config(request: Request):
-    owner_key = _resolve_owner_key(request)
+async def delete_mail_config(session=Depends(get_current_user)):
+    owner_key = session["user"]["email"]
     deleted = mail_profile_store.delete_profile(owner_key)
     return {"deleted": deleted, "mail_config": email_triage_service.get_mail_config_status(owner_key)}
 
 
 @router.post("/run")
-async def run_email_triage(req: RunTriageRequest, request: Request):
-    owner_key = _resolve_owner_key(request)
+async def run_email_triage(req: RunTriageRequest, session=Depends(get_current_user)):
+    owner_key = session["user"]["email"]
     if req.source_mode not in ("demo", "local_folder", "imap"):
         raise HTTPException(status_code=400, detail="source_mode must be 'demo', 'local_folder', or 'imap'")
     if req.tone not in ("professional", "concise", "friendly"):
@@ -138,8 +129,8 @@ async def run_email_triage(req: RunTriageRequest, request: Request):
 
 
 @router.post("/schedule")
-async def configure_schedule(req: ScheduleConfigRequest, request: Request):
-    owner_key = _resolve_owner_key(request)
+async def configure_schedule(req: ScheduleConfigRequest, session=Depends(get_current_user)):
+    owner_key = session["user"]["email"]
     try:
         return daily_scheduler.configure(
             enabled=req.enabled,
@@ -170,8 +161,8 @@ async def modify_draft(run_id: str, draft_id: str, req: ModifyDraftRequest):
 
 
 @router.post("/runs/{run_id}/drafts/{draft_id}/decide")
-async def decide_draft(run_id: str, draft_id: str, req: DecideDraftRequest, request: Request):
-    owner_key = _resolve_owner_key(request)
+async def decide_draft(run_id: str, draft_id: str, req: DecideDraftRequest, session=Depends(get_current_user)):
+    owner_key = session["user"]["email"]
     try:
         return await email_triage_service.decide_draft(
             run_id=run_id,
