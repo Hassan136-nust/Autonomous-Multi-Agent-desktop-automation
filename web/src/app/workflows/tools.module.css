@@ -1,0 +1,90 @@
+.tools {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px #31265430);
+}
+.pencil { transform: translate(64px, 85px); }
+.scan { filter: drop-shadow(0 0 3px #13dab6); }
+@media (prefers-reduced-motion: no-preference) {
+  .ink, .code {
+    stroke-dasharray: 1;
+    animation: draw 3.2s linear infinite both;
+  }
+  .code { animation-timing-function: steps(6); }
+  .tick { animation: mark 3.2s linear infinite both; }
+  .ink[data-row="1"], .code[data-row="1"] { animation-name: drawSecond; }
+  .ink[data-row="2"], .code[data-row="2"] { animation-name: drawThird; }
+  .tick[data-row="1"] { animation-name: markSecond; }
+  .tick[data-row="2"] { animation-name: markThird; }
+  .pencil { animation: write 3.2s linear infinite; }
+  .stamp { transform-origin: 72px 79px; animation: approve 3.2s ease-in-out infinite; }
+  .wave { transform-origin: 50px 54px; animation: talk .62s ease-in-out infinite alternate; }
+  .document { animation: slide 3s ease-in-out infinite alternate; }
+  .read { animation: read 1.5s steps(4) infinite; }
+  .hand { animation: type .36s ease-in-out infinite alternate; }
+  .hand:last-child { animation-direction: alternate-reverse; }
+  .scan { animation: inspect 1.45s ease-in-out infinite alternate; }
+  .fizz { animation: bubble 1.8s ease-out infinite; }
+  .speed { animation: dash .74s ease-in infinite; }
+}
+@keyframes draw {
+  0%, 96% { stroke-dashoffset: 1; }
+  20%, 85% { stroke-dashoffset: 0; }
+}
+@keyframes drawSecond {
+  0%, 25%, 96% { stroke-dashoffset: 1; }
+  45%, 85% { stroke-dashoffset: 0; }
+}
+@keyframes drawThird {
+  0%, 50%, 96% { stroke-dashoffset: 1; }
+  70%, 85% { stroke-dashoffset: 0; }
+}
+@keyframes mark {
+  0%, 18%, 95%, 100% { opacity: 0; }
+  20%, 85% { opacity: 1; }
+}
+@keyframes markSecond {
+  0%, 43%, 95%, 100% { opacity: 0; }
+  45%, 85% { opacity: 1; }
+}
+@keyframes markThird {
+  0%, 68%, 95%, 100% { opacity: 0; }
+  70%, 85% { opacity: 1; }
+}
+@keyframes write {
+  0%, 100% { transform: translate(41px,65px); }
+  10% { transform: translate(52px,64px) rotate(6deg); }
+  20% { transform: translate(64px,65px); }
+  25% { transform: translate(41px,75px); }
+  35% { transform: translate(52px,74px) rotate(6deg); }
+  45% { transform: translate(64px,75px); }
+  50% { transform: translate(41px,85px); }
+  60% { transform: translate(52px,84px) rotate(6deg); }
+  70%, 82% { transform: translate(64px,85px); }
+  90% { transform: translate(69px,69px) rotate(-18deg); }
+}
+@keyframes approve {
+  0%, 66%, 100% { opacity: 0; transform: scale(1.4) rotate(20deg); }
+  72% { opacity: 1; transform: scale(.84); }
+  78%, 94% { opacity: 1; transform: scale(1); }
+}
+@keyframes talk { from { transform: scaleY(.2); } to { transform: scaleY(1.4); } }
+@keyframes read { to { transform: translateY(28px); } }
+@keyframes slide { to { transform: translate(-10px, -3px) rotate(4deg); } }
+@keyframes type { to { transform: translateY(-6px); } }
+@keyframes inspect { to { transform: translateY(36px); } }
+@keyframes bubble {
+  0% { opacity: 0; transform: translateY(6px); }
+  20%, 65% { opacity: 1; }
+  55% { transform: translate(-6px,-14px); }
+  100% { transform: translate(2px,-32px); opacity: 0; }
+}
+@keyframes dash {
+  0%, 100% { opacity: 0; }
+  40% { opacity: 1; }
+  100% { transform: translateX(-24px); }
+}
