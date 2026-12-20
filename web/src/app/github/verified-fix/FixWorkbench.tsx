@@ -1,8 +1,9 @@
 "use client";
+import { WorkspaceAgent } from "@/components/layout/WorkspaceAgent";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { GitPullRequest, FlaskConical } from "lucide-react";
+import { GitPullRequest } from "lucide-react";
 import { HoverSidebar } from "@/components/layout/HoverSidebar";
 import { apiFetch } from "@/lib/api";
 import { CameraReview, openCameraGate, requestCameraReview } from "@/components/gestures/cameraGate";
@@ -71,8 +72,8 @@ export default function FixWorkbench() {
   },[result,approved,busy,context]);
   const showControls=!!context;
   return <main className="gh-work"><HoverSidebar/><div className="gh-shell fix-shell">
-    <header className="gh-hero"><div className="gh-orbits" aria-hidden="true"><i/><i/><i/><FlaskConical size={44}/></div>
-      <div className="gh-intro"><small>HUNTR / CODE REVIEW</small>
+    <header className="gh-hero"><WorkspaceAgent role="fixes" activity={busy ? result ? "Opening follow-up PR" : "Verifying fix" : ""}/>
+      <div className="gh-intro"><small>Orbii / CODE REVIEW</small>
       <h1>Verify a finding</h1>
       <p>Turn a review finding into a proposed edit and compare its behavior on your test cases.</p></div></header>
     <nav className="fix-nav"><Link href="/github">← GitHub workspace</Link></nav>

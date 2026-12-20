@@ -22,7 +22,9 @@ function failure(e: unknown) {
   try { return String(JSON.parse(msg).detail); } catch { return msg; }
 }
 
-export function PullReview({repo, login}:{repo:string; login:string}) {
+type ReviewProps = { repo: string; login: string; onActivity: (message: string) => void };
+
+export function PullReview({repo, login, onActivity}: ReviewProps) {
   const [page,setPage] = useState(1);
   const [list,setList] = useState<{items:Pull[];more:boolean}>();
   const [selected,setSelected] = useState<Pull>();
@@ -41,11 +43,11 @@ export function PullReview({repo, login}:{repo:string; login:string}) {
       {list.items.map(p=><option key={p.number} value={p.number}>#{p.number} · {p.title} · @{p.author}</option>)}</select></label>
       {page>1 && <button onClick={()=>setPage(page-1)}>Previous page</button>}
       {list.more && <button onClick={()=>setPage(page+1)}>Next page</button>}</> : !error && <p role="status">Loading pull requests…</p>}
-    {selected && <ReviewDetail key={selected.number} repo={repo} pr={selected} login={login}/>}
+    {selected && <ReviewDetail onActivity={onActivity} key={selected.number} repo={repo} pr={selected} login={login}/>}
   </section>;
 }
 
-function ReviewDetail({repo,pr,login}:{repo:string;pr:Pull;login:string}) {
+function ReviewDetail({repo,pr,login,onActivity}: ReviewProps & {pr: Pull}) {
   const router=useRouter();
   const [snapshot,setSnapshot] = useState<Snapshot>();
   const [reload,setReload] = useState(0);
@@ -54,6 +56,10 @@ function ReviewDetail({repo,pr,login}:{repo:string;pr:Pull;login:string}) {
   const [body,setBody] = useState("");
   const [notes,setNotes] = useState<Record<string,string>>({});
   const [busy,setBusy] = useState("");
+  useEffect(() => {
+    onActivity(busy === "analyze" ? "Reviewing changes" : busy === "submit" ? "Posting review" : "");
+    return () => onActivity("");
+  }, [busy, onActivity]);
   const [error,setError] = useState("");
   const [posted,setPosted] = useState("");
   const [steps,setSteps] = useState<string[]>([]);
