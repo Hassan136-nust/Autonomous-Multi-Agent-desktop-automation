@@ -1,6 +1,15 @@
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+export function signalAuthFailure(response: Response) {
+  if (typeof window === "undefined") return;
+  if (response.headers.get("X-GitHub-Reconnect") === "1") {
+    window.dispatchEvent(new Event("huntr:github-reconnect"));
+  } else if (response.status === 401) {
+    window.dispatchEvent(new Event("huntr:check-session"));
+  }
+}
+
 export async function apiFetch<T>(
   path: string,
   options?: RequestInit
@@ -14,6 +23,7 @@ export async function apiFetch<T>(
     },
   });
   if (!res.ok) {
+    if (!path.startsWith("/api/v1/auth/")) signalAuthFailure(res);
     const errText = await res.text();
     throw new Error(errText || `HTTP ${res.status}`);
   }

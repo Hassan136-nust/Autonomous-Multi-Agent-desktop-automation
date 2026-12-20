@@ -18,6 +18,7 @@ export function useHuntrSocket(workflowId?: string) {
 
   useEffect(() => {
     const socket = io(API_BASE_URL, {
+      withCredentials: true,
       transports: ["websocket", "polling"],
       reconnectionAttempts: 5,
     });
