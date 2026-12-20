@@ -1,5 +1,6 @@
 "use client";
 
+import { AgentCrew, SWARM_NODES } from "./AgentCrew";
 import React, { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import ReactMarkdown from "react-markdown";
@@ -34,105 +35,6 @@ const MODES = [
   { id: "business_ops", label: "Business Ops" },
   { id: "it_admin", label: "IT Admin" },
   { id: "devops", label: "DevOps" },
-];
-
-interface SwarmNode {
-  id: string;
-  label: string;
-  role: string;
-  avatar: string;
-  color: string;
-  /** Percentage coordinates (0-100) inside the SVG/HTML topology canvas */
-  x: number;
-  y: number;
-}
-
-const SWARM_NODES: SwarmNode[] = [
-  {
-    id: "supervisor",
-    label: "Supervisor",
-    role: "Orchestrates goal decomposition, retries & conflict verdicts",
-    avatar: "/robot.png",
-    color: "#A855F7",
-    x: 11,
-    y: 50,
-  },
-  {
-    id: "planner",
-    label: "Planner",
-    role: "Builds editable multi-step DAG & assigns risk levels",
-    avatar: "/agents/agent-supervisor.jpg",
-    color: "#6366F1",
-    x: 28,
-    y: 23,
-  },
-  {
-    id: "research",
-    label: "Research",
-    role: "Queries repo files, Tavily search & pgvector RAG",
-    avatar: "/agents/agent-researcher.jpg",
-    color: "#0EA5E9",
-    x: 28,
-    y: 77,
-  },
-  {
-    id: "coding",
-    label: "Coding",
-    role: "Writes patches exclusively inside CoW Shadow Workspace",
-    avatar: "/agents/agent-worker.jpg",
-    color: "#10B981",
-    x: 49,
-    y: 23,
-  },
-  {
-    id: "testing",
-    label: "Testing",
-    role: "Runs allow-listed checks & triggers Coding retry on ERROR_REPORT",
-    avatar: "/agents/agent-validator.jpg",
-    color: "#EC4899",
-    x: 49,
-    y: 77,
-  },
-  {
-    id: "security",
-    label: "Security",
-    role: "Audits Shadow diffs, AST commands & raises PROPOSAL conflicts",
-    avatar: "/agents/agent-security.jpg",
-    color: "#F59E0B",
-    x: 69,
-    y: 23,
-  },
-  {
-    id: "execution",
-    label: "Execution",
-    role: "Promotes approved Shadow diffs & runs gated actions",
-    avatar: "/agents/agent-risk.jpg",
-    color: "#14B8A6",
-    x: 69,
-    y: 77,
-  },
-  {
-    id: "verification",
-    label: "Verification",
-    role: "Compares outcomes vs goal & compiles final VERDICT report",
-    avatar: "/robot.png",
-    color: "#8B5CF6",
-    x: 89,
-    y: 50,
-  },
-];
-
-const SWARM_EDGES: Array<[number, number]> = [
-  [0, 1], // Supervisor -> Planner
-  [0, 2], // Supervisor -> Research
-  [1, 3], // Planner -> Coding
-  [2, 3], // Research -> Coding
-  [3, 4], // Coding <-> Testing (retry loop)
-  [4, 5], // Testing -> Security
-  [3, 5], // Coding <-> Security (conflict check)
-  [5, 6], // Security -> Execution
-  [6, 7], // Execution -> Verification
-  [7, 0], // Verification -> Supervisor
 ];
 
 function FormattedMarkdownBlock({ text }: { text: string }) {
@@ -240,8 +142,32 @@ function mapAgentRoleToIdx(role?: string): number {
   return 0;
 }
 
+function readError(error: unknown, fallback: string) {
+  if (!(error instanceof Error)) return fallback;
+  try {
+    const detail = JSON.parse(error.message).detail;
+    return typeof detail === "string" ? detail : fallback;
+  } catch {
+    return error.message || fallback;
+  }
+}
+
+function displayValue(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (Array.isArray(value)) return value.map(displayValue).filter(Boolean).join("\n\n");
+  if (value && typeof value === "object") {
+    return Object.entries(value).map(([key, entry]) =>
+      "**" + key.replaceAll("_", " ") + "** " + displayValue(entry)
+    ).join("\n\n");
+  }
+  return value == null ? "" : String(value);
+}
+
 export default function WorkflowsPage() {
   const [mode, setMode] = useState("chief_of_staff");
+  const [preview, setPreview] = useState("");
+  const [action, setAction] = useState<"run"|"preview"|"template"|"other">("other");
+  const [runError, setRunError] = useState("");
   const [goal, setGoal] = useState("");
   const [activeProject, setActiveProject] = useState<ProjectItem | null>(null);
   const [workflow, setWorkflow] = useState<any>(null);
@@ -254,8 +180,6 @@ export default function WorkflowsPage() {
   const [activeEdge, setActiveEdge] = useState<{ from: number; to: number; message: string } | null>(null);
   const [visitedNodes, setVisitedNodes] = useState<number[]>([]);
   const [handoffTrace, setHandoffTrace] = useState<Array<{ from: number; to: number; message: string }>>([]);
-  const [selectedNodeIdx, setSelectedNodeIdx] = useState<number>(0);
-  const [outputView, setOutputView] = useState<"formatted" | "raw">("formatted");
   const [workspaceTab, setWorkspaceTab] = useState<"execution" | "shadow" | "docs">("execution");
   const [clarifyingPrompt, setClarifyingPrompt] = useState<any | null>(null);
   const [clarifyAnswer, setClarifyAnswer] = useState("");
@@ -293,13 +217,29 @@ export default function WorkflowsPage() {
 
   // Sync active workflow state from Desktop Companion / global Socket.IO events
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("draft")) {
+      const draft = sessionStorage.getItem("huntr:goal-draft");
+      if (draft) setGoal(draft);
+      sessionStorage.removeItem("huntr:goal-draft");
+      return;
+    }
+    const selected = params.get("resume");
     const syncActive = async () => {
       try {
-        const res = await apiFetch<{ active_workflow?: any }>("/api/v1/workflows/active");
-        const aw = res.active_workflow;
+        const aw = selected
+          ? await apiFetch<any>(`/api/v1/workflows/${encodeURIComponent(selected)}`)
+          : (await apiFetch<{ active_workflow?: any }>("/api/v1/workflows/active")).active_workflow;
+        if (selected && aw?.workflow_id === selected) {
+          setGoal(aw.goal);
+          setMode(aw.mode);
+          if (aw.artifacts?.react_output) setReactOutput(aw.artifacts.react_output);
+          else if (aw.logs?.length) setStepResult({...aw, latest_result: aw.logs.at(-1)});
+        }
         if (!aw) return;
         if (!workflow || workflow.workflow_id === aw.workflow_id || aw.status === "awaiting_input" || aw.status === "awaiting_approval") {
           setWorkflow(aw);
+          if (!selected && aw.goal) {setGoal(aw.goal);setMode(aw.mode)}
           if (aw.status === "awaiting_input" && aw.clarifying_prompt) {
             setClarifyingPrompt(aw.clarifying_prompt);
             setActiveAgentIdx(1);
@@ -316,7 +256,7 @@ export default function WorkflowsPage() {
           }
         }
       } catch {
-        // Offline fallback
+        if (selected) toast.error("Could not open that workflow.");
       }
     };
     syncActive();
@@ -373,6 +313,10 @@ export default function WorkflowsPage() {
         .then((res) => {
           const aw = res.active_workflow;
           if (!aw) return;
+          if (new URLSearchParams(window.location.search).has("draft") ||
+              new URLSearchParams(window.location.search).has("resume")) {
+            if (aw.workflow_id !== workflow?.workflow_id) return;
+          }
           setWorkflow(aw);
           setClarifyingPrompt(aw.status === "awaiting_input" ? aw.clarifying_prompt : null);
           if (aw.status === "awaiting_approval" && aw.pending_approval) {
@@ -390,6 +334,12 @@ export default function WorkflowsPage() {
   }, [events]);
 
   const handleReset = () => {
+    setRunError("");
+    setPreview("");
+    setAction("other");
+    setClarifyingPrompt(null);
+    setClarifyAnswer("");
+    setWorkspaceTab("execution");
     setWorkflow(null);
     setReactOutput(null);
     setCollabOutput(null);
@@ -401,17 +351,37 @@ export default function WorkflowsPage() {
     setHandoffTrace([]);
   };
 
+  const handlePreview = async () => {
+    if (!goal.trim()) return;
+    handleReset();
+    setAction("preview");
+    setLoading(true);
+    setActiveAgentIdx(1);
+    try {
+      const response = await apiFetch<{plan:string}>("/api/v1/workflows/preview", {
+        method:"POST", body:JSON.stringify({goal:goal.trim()}),
+      });
+      setPreview(response.plan);
+    } catch (error) {
+      setRunError(readError(error, "Unable to preview the plan."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleLaunchFull = async () => {
     if (!goal.trim()) {
       toast.error("Please enter a goal for the agent team");
       return;
     }
+    handleReset();
+    setAction("run");
     setLoading(true);
     setReactOutput(null);
     setStepResult(null);
     setVisitedNodes([0, 1]);
-    setHandoffTrace([{ from: 0, to: 1, message: "Decomposing objective & planning" }]);
-    setActiveEdge({ from: 0, to: 1, message: "Decomposing objective & planning" });
+    setHandoffTrace([{ from: 0, to: 1, message: "Planning your task" }]);
+    setActiveEdge({ from: 0, to: 1, message: "Planning your task" });
     setActiveAgentIdx(1);
     setWorkspaceTab("execution");
     try {
@@ -430,17 +400,15 @@ export default function WorkflowsPage() {
         { method: "POST" }
       );
       setReactOutput(result);
-      setWorkflow((prev: any) =>
-        prev ? { ...prev, status: "completed", current_step: prev.total_steps } : prev
-      );
+      const ok = result.status !== "failed" && !!result.output?.trim();
+      setWorkflow({...created, status: ok ? "completed" : "failed"});
       setActiveEdge(null);
       setActiveAgentIdx(0);
-      setVisitedNodes((prev) => Array.from(new Set([...prev, 0, 1, 4, 5])));
-      toast.success("Swarm execution completed");
+      if (!ok) setRunError(result.error || "No answer returned. Try a smaller task.");
     } catch (err: any) {
       setActiveEdge(null);
       setActiveAgentIdx(-1);
-      toast.error(err?.message || "Backend unreachable on :8000");
+      setRunError(readError(err, "Backend unreachable on :8000"));
     } finally {
       setLoading(false);
     }
@@ -451,11 +419,13 @@ export default function WorkflowsPage() {
       toast.error("Please enter a goal for the Planner agent");
       return;
     }
+    handleReset();
+    setAction("template");
     setLoading(true);
     setReactOutput(null);
     setStepResult(null);
     setWorkspaceTab("execution");
-    setActiveEdge({ from: 0, to: 1, message: "Planner generating draft DAG & risk tags" });
+    setActiveEdge({ from: 0, to: 1, message: "Writing the plan and checking risks" });
     setActiveAgentIdx(1);
     setVisitedNodes([0, 1]);
     try {
@@ -469,9 +439,9 @@ export default function WorkflowsPage() {
       });
       setWorkflow(created);
       setActiveEdge(null);
-      toast.success(`Draft Plan Ready (${created.total_steps} steps) — review DAG before running`);
+      toast.success(`Plan ready. Review the steps below.`);
     } catch (err: any) {
-      toast.error(err?.message || "Failed to generate draft plan");
+      setRunError(readError(err, "Failed to generate draft plan"));
     } finally {
       setLoading(false);
     }
@@ -492,14 +462,15 @@ export default function WorkflowsPage() {
   };
 
   const handleRunCollaborative = async (injectBugOnce = false, simulateConflict = false) => {
+    handleReset();
     setLoading(true);
     setReactOutput(null);
     setCollabOutput(null);
     setStepResult(null);
     setWorkspaceTab("execution");
     try {
-      let targetWf = workflow;
-      if (!targetWf || (goal.trim() && targetWf.goal !== goal.trim())) {
+      let targetWf;
+      {
         if (!goal.trim()) {
           toast.error("Please enter a goal first");
           setLoading(false);
@@ -537,7 +508,7 @@ export default function WorkflowsPage() {
         toast.success(`8-Agent Collaboration finished (${res.retry_count || 0} retry cycles)`);
       }
     } catch (err: any) {
-      toast.error(err?.message || "8-Agent collaboration failed");
+      setRunError(readError(err, "8-Agent collaboration failed"));
     } finally {
       setLoading(false);
     }
@@ -571,6 +542,8 @@ export default function WorkflowsPage() {
   const handleStepDAG = async () => {
     try {
       let targetWf = workflow;
+      setRunError("");
+      setLoading(true);
       if (!targetWf || targetWf.goal !== goal.trim() || targetWf.status === "completed" || targetWf.status === "stopped") {
         if (!goal.trim()) {
           toast.error("Enter a goal first");
@@ -582,6 +555,7 @@ export default function WorkflowsPage() {
         });
         setWorkflow(targetWf);
         setReactOutput(null);
+        setCollabOutput(null);
         setVisitedNodes([0]);
         setHandoffTrace([]);
       }
@@ -618,7 +592,7 @@ export default function WorkflowsPage() {
         toast.success(`Step ${res.current_step ?? ""} of ${res.total_steps ?? ""} executed`);
       }
     } catch (err: any) {
-      toast.error(err?.message || "Step execution failed");
+      setRunError(readError(err, "Step execution failed"));
     } finally {
       setLoading(false);
     }
@@ -635,8 +609,8 @@ export default function WorkflowsPage() {
           reason: decision === "approved" ? "Approved by operator in console" : "Rejected at Risk Gate",
         }),
       });
-      setStepResult((prev: any) => ({ ...(prev || {}), ...res, status: res.status || decision }));
-      setWorkflow((prev: any) => (prev ? { ...prev, status: res.status || decision } : prev));
+      setStepResult(res);
+      setWorkflow((prev: any) => (prev ? { ...prev, current_step: (prev.current_step || 0) + (decision==="approved"?1:0), status: res.status || decision } : prev));
       if (decision === "approved") {
         toast.success("Action approved — continuing execution");
       } else {
@@ -690,6 +664,7 @@ export default function WorkflowsPage() {
       toast.error("Describe the code fix or feature first");
       return;
     }
+    handleReset();
     setLoading(true);
     setClarifyingPrompt(null);
     setActiveAgentIdx(3);
@@ -725,6 +700,7 @@ export default function WorkflowsPage() {
         });
       }
       setWorkflow((prev: any) => (prev ? { ...prev, status: fixRes.status } : prev));
+      setStepResult(fixRes);
       if (fixRes.status === "awaiting_input") {
         setClarifyingPrompt(fixRes.clarifying_prompt);
         setActiveAgentIdx(1);
@@ -740,7 +716,7 @@ export default function WorkflowsPage() {
         toast.success(`Shadow patch staged for ${fixRes.target_file} — Approve in Risk Gate or Camera`);
       }
     } catch (err: any) {
-      toast.error(err?.message || "Workspace fix failed");
+      setRunError(readError(err, "Workspace fix failed"));
     } finally {
       setLoading(false);
     }
@@ -761,6 +737,7 @@ export default function WorkflowsPage() {
       setClarifyingPrompt(null);
       setClarifyAnswer("");
       setWorkflow((prev: any) => (prev ? { ...prev, status: fixRes.status } : prev));
+      setStepResult(fixRes);
       if (fixRes.status === "awaiting_approval") {
         setActiveAgentIdx(5);
         setWorkspaceTab("shadow");
@@ -772,23 +749,32 @@ export default function WorkflowsPage() {
         toast.success(`Staged fix for ${fixRes.target_file} in Shadow Workspace`);
       }
     } catch (err: any) {
-      toast.error(err?.message || "Clarification failed");
+      setRunError(readError(err, "Clarification failed"));
     } finally {
       setLoading(false);
     }
   };
 
   const latestFormattedText = useMemo(() => {
-    if (reactOutput?.output) return String(reactOutput.output);
-    const findings = stepResult?.latest_result?.payload?.findings;
-    if (Array.isArray(findings) && findings.length > 0) {
-      return findings.join("\n\n");
+    const payload = stepResult?.latest_result?.payload;
+    return preview || displayValue(reactOutput?.output) || displayValue(collabOutput?.summary)
+      || displayValue(payload?.findings) || displayValue(payload?.summary)
+      || displayValue(payload) || displayValue(stepResult?.message || stepResult?.summary || stepResult?.output);
+  }, [reactOutput, stepResult, collabOutput, preview]);
+
+  const problem = runError || reactOutput?.error || stepResult?.error || collabOutput?.error;
+  const hasResult = !!(reactOutput || stepResult || collabOutput);
+  const files = reactOutput?.staged_files_count ?? collabOutput?.staged_files?.length ?? 0;
+  const showSteps = workflow && action !== "run" && !reactOutput && !collabOutput;
+  useEffect(() => {
+    if (!loading && (preview || hasResult || problem || (workflow && action==="template"))) {
+      document.getElementById("task-feedback")?.scrollIntoView({block:"start", behavior:"smooth"});
     }
-    return "";
-  }, [reactOutput, stepResult]);
+  }, [loading, preview, hasResult, problem, action, workflow?.workflow_id]);
 
-  const selectedNode = SWARM_NODES[selectedNodeIdx] ?? SWARM_NODES[0];
-
+  const isGated = workflow?.status === "awaiting_approval";
+  const isFinished = workflow?.status === "completed" && !problem;
+  const isWorking = (loading || workflow?.status === "running") && !isGated && !isFinished;
   return (
     <div className="min-h-screen bg-[#F5F2FA] pl-24 pr-6 py-6">
       <HoverSidebar />
@@ -798,10 +784,10 @@ export default function WorkflowsPage() {
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <span className="tag-pill px-3 py-1 rounded-full text-[10px] font-mono font-semibold text-[#585066]">
-              LIVE MULTI-AGENT ORCHESTRATOR
+              ORBII / WORKSPACE
             </span>
             <h1 className="text-2xl sm:text-3xl font-bold text-[#1C1921] mt-2">
-              Command &amp; Execution Console
+              Workflows
             </h1>
           </div>
 
@@ -809,7 +795,7 @@ export default function WorkflowsPage() {
             <ProjectSelector onProjectChange={setActiveProject} />
             {workflow && (
               <button
-                onClick={handleReset}
+                disabled={loading} onClick={handleReset}
                 className="glass-pill px-3.5 py-1.5 rounded-full text-xs font-semibold text-[#585066] hover:text-[#1C1921] flex items-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -826,333 +812,79 @@ export default function WorkflowsPage() {
                   connected ? "bg-emerald-500 animate-ping" : "bg-slate-400"
                 }`}
               />
-              {connected ? "REAL-TIME BUS CONNECTED" : "CONNECTING BUS..."}
+              {connected ? "Live updates on" : "Connecting…"}
             </span>
           </div>
         </header>
 
-        {/* 1. Connected Circular Swarm Topology */}
-        <div className="rounded-[30px] bg-[#161224] text-white p-6 shadow-2xl border border-white/15 overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4 font-mono text-[11px]">
-            <span className="text-purple-300 font-bold flex items-center gap-2">
-              <Activity className={`w-4 h-4 ${loading ? "animate-pulse text-emerald-400" : ""}`} />
-              INTER-AGENT SWARM TOPOLOGY
-            </span>
-            <span className="px-3 py-1 rounded-full bg-white/10 text-white/80">
-              {loading
-                ? `TRANSMITTING: ${SWARM_NODES[Math.max(0, activeAgentIdx)]?.label.toUpperCase()}`
-                : workflow?.status === "awaiting_approval"
-                ? "PAUSED · RISK GATE APPROVAL"
-                : reactOutput || workflow?.status === "completed"
-                ? "SWARM EXECUTION COMPLETE"
-                : stepResult
-                ? `STEP ${stepResult.current_step ?? 1}/${stepResult.total_steps ?? 3} · ${String(stepResult.status || "ACTIVE").toUpperCase()}`
-                : "IDLE · READY FOR GOAL"}
-            </span>
-          </div>
+        <AgentCrew
+          working={isWorking}
+          paused={isGated}
+          finished={isFinished}
+          active={activeAgentIdx}
+          visited={visitedNodes}
+          edge={activeEdge}
+          trace={handoffTrace}
+          status={workflow?.status}
+          step={stepResult?.current_step}
+          total={stepResult?.total_steps}
+        />
 
-          {/* Interactive Connected Circle Graph */}
-          <div
-            className="relative w-full h-[300px] sm:h-[320px] rounded-2xl border border-white/10 overflow-hidden"
-            style={{
-              backgroundImage:
-                "radial-gradient(rgba(199, 181, 226, 0.14) 1px, transparent 1px)",
-              backgroundSize: "22px 22px",
-            }}
-          >
-            {/* SVG Connections & Traveling Signal Packets */}
-            <svg
-              viewBox="0 0 100 100"
-              preserveAspectRatio="none"
-              className="absolute inset-0 w-full h-full pointer-events-none"
-            >
-              <defs>
-                <filter id="swarmGlow" x="-50%" y="-50%" width="200%" height="200%">
-                  <feGaussianBlur stdDeviation="0.9" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-              </defs>
-
-              {SWARM_EDGES.map(([fromIdx, toIdx]) => {
-                const a = SWARM_NODES[fromIdx];
-                const b = SWARM_NODES[toIdx];
-                const isPathLit =
-                  visitedNodes.includes(fromIdx) && visitedNodes.includes(toIdx);
-
-                return (
-                  <line
-                    key={`${a.id}-${b.id}`}
-                    x1={a.x}
-                    y1={a.y}
-                    x2={b.x}
-                    y2={b.y}
-                    stroke={isPathLit ? "rgba(16, 185, 129, 0.4)" : "rgba(255,255,255,0.14)"}
-                    strokeWidth="0.35"
-                    strokeDasharray="1.2 1.2"
-                  />
-                );
-              })}
-
-              {/* Real Active Directional Handoff Edge + Traveling Signal Packet */}
-              {activeEdge && (() => {
-                const fromNode = SWARM_NODES[activeEdge.from];
-                const toNode = SWARM_NODES[activeEdge.to];
-                if (!fromNode || !toNode || activeEdge.from === activeEdge.to) return null;
-                return (
-                  <g key={`active-${activeEdge.from}-${activeEdge.to}-${handoffTrace.length}`}>
-                    <line
-                      x1={fromNode.x}
-                      y1={fromNode.y}
-                      x2={toNode.x}
-                      y2={toNode.y}
-                      stroke={toNode.color}
-                      strokeWidth="0.8"
-                    />
-                    <motion.circle
-                      r="1.3"
-                      fill={toNode.color}
-                      filter="url(#swarmGlow)"
-                      initial={{ cx: fromNode.x, cy: fromNode.y, opacity: 0.95 }}
-                      animate={{ cx: toNode.x, cy: toNode.y, opacity: [0.6, 1, 0.9] }}
-                      transition={{ duration: 0.85, ease: "easeInOut", repeat: Infinity }}
-                    />
-                  </g>
-                );
-              })()}
-            </svg>
-
-            {/* Circular Agent Nodes */}
-            {SWARM_NODES.map((node, idx) => {
-              const isCurrent = (loading || Boolean(activeEdge)) && activeAgentIdx === idx;
-              const isPausedGate = workflow?.status === "awaiting_approval" && idx === 5;
-              const isDone =
-                !isCurrent &&
-                !isPausedGate &&
-                visitedNodes.includes(idx);
-              const isSelected = selectedNodeIdx === idx;
-
-              return (
-                <button
-                  key={node.id}
-                  type="button"
-                  onClick={() => setSelectedNodeIdx(idx)}
-                  style={{ left: `${node.x}%`, top: `${node.y}%` }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center group cursor-pointer focus:outline-none"
-                >
-                  <motion.div
-                    animate={{
-                      scale: isCurrent || isPausedGate ? 1.14 : isSelected ? 1.06 : 1,
-                    }}
-                    transition={{ type: "spring", stiffness: 260, damping: 20 }}
-                    className="relative"
-                  >
-                    {/* Pulse aura for active node */}
-                    {(isCurrent || isPausedGate) && (
-                      <motion.span
-                        animate={{ scale: [1, 1.45], opacity: [0.65, 0] }}
-                        transition={{ duration: 1.4, repeat: Infinity, ease: "easeOut" }}
-                        className="absolute inset-0 rounded-full pointer-events-none"
-                        style={{
-                          border: `2px solid ${isPausedGate ? "#F59E0B" : node.color}`,
-                        }}
-                      />
-                    )}
-
-                    {/* Rotating orbital ring */}
-                    {isCurrent && (
-                      <span
-                        className="absolute -inset-1.5 rounded-full border-2 border-dashed animate-spin pointer-events-none"
-                        style={{ borderColor: node.color, animationDuration: "5s" }}
-                      />
-                    )}
-
-                    {/* Circular Avatar */}
-                    <div
-                      className="w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden bg-white transition-all"
-                      style={{
-                        borderWidth: "3px",
-                        borderStyle: "solid",
-                        borderColor: isPausedGate
-                          ? "#F59E0B"
-                          : isCurrent
-                          ? node.color
-                          : isDone
-                          ? "#10B981"
-                          : isSelected
-                          ? "#C7B5E2"
-                          : "rgba(255,255,255,0.4)",
-                        boxShadow: isCurrent
-                          ? `0 0 24px ${node.color}88`
-                          : isDone
-                          ? "0 0 14px rgba(16,185,129,0.4)"
-                          : "0 4px 12px rgba(0,0,0,0.4)",
-                      }}
-                    >
-                      <img
-                        src={node.avatar}
-                        alt={node.label}
-                        className="w-full h-full object-cover object-top"
-                      />
-                    </div>
-                  </motion.div>
-
-                  {/* Node Label & Live State */}
-                  <div className="mt-1.5 px-2.5 py-0.5 rounded-full bg-[#161224]/90 border border-white/15 backdrop-blur-sm flex items-center gap-1.5 shadow">
-                    <span
-                      className="w-1.5 h-1.5 rounded-full"
-                      style={{
-                        backgroundColor: isPausedGate
-                          ? "#F59E0B"
-                          : isCurrent
-                          ? node.color
-                          : isDone
-                          ? "#10B981"
-                          : "rgba(255,255,255,0.35)",
-                      }}
-                    />
-                    <span className="text-[11px] font-semibold text-white whitespace-nowrap">
-                      {node.label}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Live Communication & Selected Agent Strip */}
-          <div className="mt-3 flex flex-col gap-2 px-4 py-2.5 rounded-2xl bg-white/5 border border-white/10 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: activeEdge ? SWARM_NODES[activeEdge.to]?.color : selectedNode.color }}
-                />
-                {activeEdge ? (
-                  <span className="text-white/90">
-                    <strong className="text-white">
-                      {SWARM_NODES[activeEdge.from]?.label} → {SWARM_NODES[activeEdge.to]?.label}:
-                    </strong>{" "}
-                    {activeEdge.message}
-                  </span>
-                ) : (
-                  <>
-                    <span className="font-bold text-white">{selectedNode.label}:</span>
-                    <span className="text-white/75">{selectedNode.role}</span>
-                  </>
-                )}
-              </div>
-              <span className="font-mono text-[10px] text-white/50">
-                Click any node to inspect role
-              </span>
-            </div>
-
-            {handoffTrace.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-white/10 font-mono text-[10px] text-white/70">
-                <span className="text-purple-300 font-bold mr-1">TRACE:</span>
-                {handoffTrace.map((h, i) => (
-                  <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10">
-                    {SWARM_NODES[h.from]?.label} → {SWARM_NODES[h.to]?.label}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* 2. Command Input Bar */}
-        <div className="glass-card rounded-[28px] p-6 space-y-4">
+        <section className="glass-card rounded-[28px] p-4 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-2">
-              {MODES.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => setMode(m.id)}
-                  className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
-                    mode === m.id
-                      ? "bg-[#1C1921] text-white"
-                      : "bg-[#EBE4F7] text-[#1C1921] hover:bg-white"
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
+            <label htmlFor="goal" className="text-xl font-bold tracking-tight">What should the crew do?</label>
 
-            <div className="flex flex-wrap gap-1.5">
+
+          </div>
+          {mode === "it_admin" && <FileOrganizationDemo />}
+          <div className="rounded-2xl bg-white border border-[#dcd1ee] focus-within:ring-2 focus-within:ring-violet-300">
+            <textarea id="goal" value={goal} disabled={loading} onChange={e=>{setGoal(e.target.value);setPreview("")}}
+              rows={3} className="w-full p-4 text-[15px] text-[#241939] outline-none resize-y"
+              placeholder="Tell Orbii what you need, then add any details or text to work from." />
+            <div className="flex gap-2 flex-wrap items-center px-4 pb-3 text-xs text-[#645477]">
+              <span>Try a task</span>
               {[
-                "Research latest AI agent safety benchmarks",
-                "Audit system configuration for security risks",
-              ].map((preset) => (
-                <button
-                  key={preset}
-                  onClick={() => setGoal(preset)}
-                  className="px-2.5 py-1 rounded-full bg-white/80 hover:bg-white text-[10px] font-mono text-[#585066] border border-[#C7B5E2]/40 cursor-pointer"
-                >
-                  + {preset.slice(0, 32)}...
-                </button>
-              ))}
+                ["Draft an email", "Write a short email to my project supervisor requesting a meeting on Friday to review our prototype. Include a subject and a sign-off."],
+                ["Create a checklist", "Make a five-item checklist for presenting a student software project. Include a backup plan for a failed internet connection."],
+                ["Explain code", "Explain this Python function in plain English, give an example and handle empty inputs.\n\ndef average(values):\n    return sum(values) / len(values)"],
+              ].map(([label,example])=><button key={label} disabled={loading} className="bg-[#f6f2ff] hover:bg-purple-100 rounded-full px-3 py-1.5 cursor-pointer font-medium"
+                onClick={()=>{setGoal(example);setPreview(""); document.getElementById("goal")?.focus()}}>{label}</button>)}
             </div>
           </div>
-
-          {mode === "it_admin" && <FileOrganizationDemo />}
-          <textarea
-            value={goal}
-            onChange={(e) => setGoal(e.target.value)}
-            rows={2}
-            className="w-full rounded-2xl bg-white/85 border border-[#C7B5E2]/60 p-4 text-sm text-[#1C1921] focus:outline-none focus:ring-2 focus:ring-purple-400"
-            placeholder="Describe the task you want the multi-agent team to plan, verify, and execute..."
-          />
-
+          <div className="flex flex-wrap gap-3 items-center text-sm font-semibold">
+            <button onClick={handleLaunchFull} disabled={loading || !goal.trim()}
+              className="flex items-center gap-2 rounded-full bg-[#482985] text-white px-6 py-3 hover:bg-purple-800 disabled:opacity-60 cursor-pointer">
+              {loading && action==="run" ? <Loader2 size={16} className="animate-spin"/> : <Play size={16}/>}
+              {loading && action==="run" ? "Working…" : "Run task"}
+            </button>
+            <button onClick={handlePreview} disabled={loading || !goal.trim()}
+              className="flex gap-2 items-center rounded-full px-5 py-3 text-[#492d79] bg-[#eee6fc] hover:bg-purple-100 disabled:opacity-60 cursor-pointer">
+              <GitBranch size={16}/>{loading && action==="preview" ? "Planning…" : "Preview plan"}
+            </button>
+            <p className="text-xs font-normal text-[#655775]">Run for an answer, or preview the steps before doing any work.</p>
+          </div>
+          <details className="text-sm border-t border-purple-100 pt-3">
+            <summary className="cursor-pointer font-semibold text-[#5e4089]">Project tools &amp; practice</summary>
+            <div className="flex items-center gap-2 flex-wrap pt-3">
+              <span>Step-by-step template</span>
+            <select aria-label="Planning mode" value={mode} disabled={loading} onChange={e=>setMode(e.target.value)}
+              className="rounded-full bg-[#eee7fb] text-purple-950 text-xs font-semibold px-4 py-2">
+              {MODES.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
+              <button disabled={!goal.trim() || loading} onClick={handleDraftPlan} className="text-purple-800 font-bold cursor-pointer">Open template →</button>
+              <p className="w-full text-xs">Templates use preset steps for each role. Check each step before running it.</p>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3 pt-3">
+              <button disabled={loading || !goal.trim()} onClick={handleWorkspaceFix} className="text-left rounded-2xl p-4 bg-white cursor-pointer hover:bg-purple-50 disabled:opacity-60">
+                <b>Prepare a project fix</b><p>Describe a bug above. Review proposed file changes before applying them.</p>
+              </button>
+              <button disabled={loading || !goal.trim()} onClick={()=>handleRunCollaborative(true,false)} className="text-left rounded-2xl p-4 bg-white cursor-pointer hover:bg-purple-50 disabled:opacity-60">
+                <b>Practice a test retry</b><p>Stages a sample Python file with an intentional error to show how retries work.</p>
+              </button>
+            </div>
+          </details>
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              onClick={handleLaunchFull}
-              disabled={loading}
-              className="bg-[#1C1921] text-white px-6 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 hover:bg-[#312B3B] disabled:opacity-50 cursor-pointer"
-            >
-              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-              {loading ? "Executing Live Swarm..." : "Launch & Execute Swarm"}
-            </button>
-
-            <button
-              onClick={handleWorkspaceFix}
-              disabled={loading}
-              className="bg-[#583996] text-white px-5 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 hover:bg-[#472D7A] disabled:opacity-50 cursor-pointer"
-            >
-              <GitBranch className="w-4 h-4" />
-              Fix Opened Project (Shadow)
-            </button>
-
-            <button
-              onClick={() => handleRunCollaborative(true, false)}
-              disabled={loading}
-              className="bg-purple-700 text-white px-5 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 hover:bg-purple-800 disabled:opacity-50 cursor-pointer"
-            >
-              <Activity className="w-4 h-4" />
-              8-Agent Coding/Test Loop
-            </button>
-
-            <button
-              onClick={handleDraftPlan}
-              disabled={loading}
-              className="glass-pill px-5 py-2.5 rounded-full text-xs font-semibold text-[#1C1921] flex items-center gap-2 hover:bg-white disabled:opacity-50 cursor-pointer"
-            >
-              <GitBranch className="w-4 h-4 text-purple-700" />
-              Draft Plan Only
-            </button>
-
-            <button
-              onClick={handleStepDAG}
-              disabled={loading}
-              className="glass-pill px-5 py-2.5 rounded-full text-xs font-semibold text-[#1C1921] flex items-center gap-2 hover:bg-white disabled:opacity-50 cursor-pointer"
-            >
-              <StepForward className="w-4 h-4" />
-              Step-by-Step Risk Gate
-            </button>
-
-            {workflow && (
+            {workflow && !isFinished && workflow.status !== "failed" && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   onClick={() => handleKillSwitch("tier_1_pause")}
@@ -1176,7 +908,9 @@ export default function WorkflowsPage() {
               </div>
             )}
           </div>
-        </div>
+        </section>
+        <div id="task-feedback" className="scroll-mt-5 space-y-5">
+        {problem && <div role="alert" className="rounded-2xl p-4 bg-rose-50 text-rose-900 break-words"><b>Task incomplete</b><p>{String(problem)}</p></div>}
 
         {/* Interactive Agent Clarifying Input Card (Slice B) */}
         {workflow?.status === "awaiting_input" && clarifyingPrompt && (
@@ -1321,9 +1055,9 @@ export default function WorkflowsPage() {
         {/* 3. Workspace Tabs */}
         <div className="flex flex-wrap gap-2">
           {[
-            { id: "execution", label: "Live Output & DAG" },
-            { id: "shadow", label: "Shadow Workspace Diffs" },
-            { id: "docs", label: "Knowledge Base (RAG)" },
+            { id: "execution", label: "Result & steps" },
+            { id: "shadow", label: "File changes" },
+            { id: "docs", label: "Reference documents" },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -1341,13 +1075,13 @@ export default function WorkflowsPage() {
 
         {/* 4. Tab Content */}
         {workspaceTab === "execution" ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Left: Execution Plan DAG */}
-            <div className="lg:col-span-5 glass-card rounded-[28px] p-6">
+            {showSteps && <div className="lg:col-span-5 lg:order-last glass-card rounded-[28px] p-5 min-w-0">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-xs font-mono font-bold text-[#585066] uppercase tracking-wider flex items-center gap-2">
                   <GitBranch className="w-4 h-4 text-purple-600" />
-                  Execution DAG ({workflow?.plan_dag?.length || 0} steps)
+                  Task plan · {editableDag.length} {editableDag.length===1?"step":"steps"}
                 </h2>
                 {workflow?.workflow_id && (
                   <div className="flex items-center gap-2">
@@ -1359,23 +1093,26 @@ export default function WorkflowsPage() {
                         Save Edited Plan
                       </button>
                     )}
-                    <span className="font-mono text-[10px] text-[#585066]">
-                      ID: {workflow.workflow_id.slice(0, 8)}
-                    </span>
                   </div>
                 )}
               </div>
 
+              {["planned","executing","paused","frozen"].includes(workflow.status) && !!editableDag.length && !loading && <div className="mb-4 text-sm">
+                <p className="mb-2">Edit the steps below and save any changes before continuing.</p>
+                <button className="rounded-full bg-[#492777] text-white px-4 py-2 disabled:opacity-50 cursor-pointer" disabled={JSON.stringify(editableDag)!==JSON.stringify(workflow.plan_dag) || goal.trim()!==workflow.goal}
+                  onClick={handleStepDAG}>Run step {(workflow.current_step || 0)+1}</button>
+                {goal.trim()!==workflow.goal && <p>The task changed. Preview a new plan first.</p>}
+              </div>}
               {!editableDag.length ? (
                 <div className="text-sm text-[#585066] py-12 text-center border border-dashed border-[#C7B5E2] rounded-2xl">
-                  Launch a swarm or click Draft Plan Only to review and edit the execution DAG.
+                  No steps were returned for this task.
                 </div>
               ) : (
                 <div className="space-y-3">
                   {editableDag.map((step: any, i: number) => {
                     const currentStepNum = workflow.current_step ?? 0;
                     const isCompleted =
-                      workflow.status === "completed" || i + 1 <= currentStepNum;
+                      i + 1 <= currentStepNum;
                     const isCurrentStep =
                       !isCompleted &&
                       workflow.status === "awaiting_approval" &&
@@ -1434,227 +1171,27 @@ export default function WorkflowsPage() {
                   })}
                 </div>
               )}
-            </div>
-
-            {/* Right: Formatted Executive Result Brief */}
-            <div className="lg:col-span-7 glass-card rounded-[28px] p-6 flex flex-col">
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-purple-600" />
-                  <h2 className="text-xs font-mono font-bold text-[#585066] uppercase tracking-wider">
-                    Agent Intelligence &amp; Results
-                  </h2>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {latestFormattedText && (
-                    <button
-                      onClick={() => setWorkspaceTab("shadow")}
-                      className="px-3 py-1 rounded-full bg-[#EBE4F7] hover:bg-purple-200 text-[11px] font-semibold text-[#583996] cursor-pointer"
-                    >
-                      Stage to Shadow
-                    </button>
-                  )}
-                  <div className="flex rounded-full bg-[#EBE4F7] p-0.5">
-                    <button
-                      onClick={() => setOutputView("formatted")}
-                      className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
-                        outputView === "formatted"
-                          ? "bg-[#1C1921] text-white"
-                          : "text-[#585066]"
-                      }`}
-                    >
-                      Formatted
-                    </button>
-                    <button
-                      onClick={() => setOutputView("raw")}
-                      className={`px-3 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
-                        outputView === "raw"
-                          ? "bg-[#1C1921] text-white"
-                          : "text-[#585066]"
-                      }`}
-                    >
-                      <Code2 className="w-3 h-3" />
-                      Telemetry
-                    </button>
-                  </div>
-                </div>
+            </div>}
+            {(preview || workflow || loading || hasResult) && <section aria-label="Task result" className={`min-w-0 glass-card rounded-[28px] p-5 sm:p-6 space-y-4 ${showSteps?"lg:col-span-7":"lg:col-span-12"}`}>
+              <div className="flex flex-wrap gap-3 justify-between items-center">
+                <h2 className="text-lg font-bold tracking-tight flex items-center gap-2"><FileText size={19} className="text-purple-600"/>{preview ? "Suggested plan" : collabOutput ? "Practice result" : "Your result"}</h2>
+                {latestFormattedText && <button className="cursor-pointer text-xs rounded-full bg-purple-100 text-purple-950 px-4 py-2 font-semibold" onClick={async()=>{
+                  try {await navigator.clipboard.writeText(latestFormattedText);toast.success("Copied")}
+                  catch {toast.error("Select the answer and copy it manually.")}
+                }}>Copy answer</button>}
               </div>
-
-              {outputView === "raw" ? (
-                <div className="rounded-2xl bg-[#161224] text-emerald-300 p-4 font-mono text-xs h-[340px] overflow-y-auto space-y-3">
-                  {events.slice(0, 10).map((ev, i) => (
-                    <div key={i} className="text-purple-300 border-b border-white/10 pb-1">
-                      [{ev.timestamp || new Date().toLocaleTimeString()}] {ev.event}
-                    </div>
-                  ))}
-                  {(reactOutput || stepResult) ? (
-                    <pre className="whitespace-pre-wrap text-white/90 leading-relaxed">
-                      {JSON.stringify(reactOutput || stepResult, null, 2)}
-                    </pre>
-                  ) : (
-                    <p className="text-white/40">No telemetry recorded yet.</p>
-                  )}
-                </div>
-              ) : (
-                <div className="rounded-2xl bg-white/85 border border-[#C7B5E2]/45 p-5 min-h-[360px] max-h-[560px] overflow-y-auto overflow-x-hidden space-y-4">
-                  {loading && !reactOutput && !stepResult && (
-                    <div className="flex flex-col items-center justify-center py-14 text-center gap-3">
-                      <Loader2 className="w-7 h-7 animate-spin text-purple-600" />
-                      <p className="text-sm font-medium text-[#1C1921]">
-                        Agents are collaborating &amp; verifying tools...
-                      </p>
-                      <p className="text-xs text-[#585066]">
-                        Currently active: {SWARM_NODES[Math.max(0, activeAgentIdx)]?.label}
-                      </p>
-                    </div>
-                  )}
-
-                  {!loading && !reactOutput && !collabOutput && !stepResult && (
-                    <div className="flex flex-col items-center justify-center py-14 text-center text-[#585066] text-sm">
-                      Enter a goal above and click <strong>Launch &amp; Execute Swarm</strong>, <strong>8-Agent Coding/Test Loop</strong> (with automatic retry &amp; Shadow diff), or <strong>Draft Plan Only</strong>.
-                    </div>
-                  )}
-
-                  {/* 8-Agent Collaboration & Testing Retry Output */}
-                  {collabOutput && (
-                    <div className="space-y-4">
-                      <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-[#C7B5E2]/35">
-                        <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
-                          Status: {collabOutput.status}
-                        </span>
-                        <span className="px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 text-[11px] font-mono font-bold">
-                          Retry Cycles: {collabOutput.retry_count ?? 0}
-                        </span>
-                        <button
-                          onClick={() => setWorkspaceTab("shadow")}
-                          className="px-2.5 py-1 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-mono font-bold cursor-pointer"
-                        >
-                          {collabOutput.staged_files?.length || 1} Staged in Shadow → Review
-                        </button>
-                      </div>
-
-                      {Array.isArray(collabOutput.retry_history) && (
-                        <div className="space-y-2">
-                          <div className="text-[11px] font-mono font-bold text-[#585066]">
-                            CODING ↔ TESTING RETRY LOG
-                          </div>
-                          {collabOutput.retry_history.map((r: any) => (
-                            <div
-                              key={r.attempt}
-                              className={`p-3 rounded-xl border text-xs font-mono ${
-                                r.passed
-                                  ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                                  : "bg-rose-50 border-rose-200 text-rose-900"
-                              }`}
-                            >
-                              Attempt #{r.attempt}: {r.passed ? "PASSED" : `FAILED (${(r.errors || []).join("; ")})`}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {Array.isArray(collabOutput.messages) && (
-                        <div className="space-y-1.5">
-                          <div className="text-[11px] font-mono font-bold text-[#585066]">
-                            TYPED MESSAGE ENVELOPES ({collabOutput.messages.length})
-                          </div>
-                          {collabOutput.messages.map((m: any, idx: number) => (
-                            <div
-                              key={m.message_id || idx}
-                              className="p-2.5 rounded-xl bg-[#F5F2FA] border border-[#C7B5E2]/40 text-xs flex flex-wrap items-center justify-between gap-2"
-                            >
-                              <span className="font-mono font-bold text-[#1C1921]">
-                                [{m.message_type}] {m.sender} → {m.recipient}
-                              </span>
-                              <span className="text-[#585066]">
-                                {m.payload?.summary || "Delivered"}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Full ReAct Formatted Output */}
-                  {reactOutput && (
-                    <div className="space-y-4">
-                      <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-[#C7B5E2]/35">
-                        <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          Verified Output
-                        </span>
-                        <span className="px-2.5 py-1 rounded-full bg-[#EBE4F7] text-[#583996] text-[11px] font-mono font-semibold">
-                          {reactOutput.iterations ?? 1} Reasoning Loops
-                        </span>
-                        <span className="px-2.5 py-1 rounded-full bg-[#EBE4F7] text-[#583996] text-[11px] font-mono font-semibold">
-                          {reactOutput.tool_calls_executed ?? 0} Tool Calls
-                        </span>
-                        {reactOutput.cost_budget && (
-                          <span className="px-2.5 py-1 rounded-full bg-sky-100 text-sky-900 text-[11px] font-mono font-semibold">
-                            Budget: {reactOutput.cost_budget.used_tokens}/{reactOutput.cost_budget.max_tokens} tok ({reactOutput.cost_budget.utilization_pct}%)
-                          </span>
-                        )}
-                        {(reactOutput.staged_files_count ?? 0) > 0 && (
-                          <button
-                            onClick={() => setWorkspaceTab("shadow")}
-                            className="px-2.5 py-1 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-mono font-bold cursor-pointer"
-                          >
-                            {reactOutput.staged_files_count} Shadow Diff(s) Ready → Review
-                          </button>
-                        )}
-                      </div>
-                      <FormattedMarkdownBlock text={String(reactOutput.output || "")} />
-                    </div>
-                  )}
-
-                  {/* Step-by-Step Handoff Formatted Card */}
-                  {!reactOutput && stepResult && (
-                    <div className="space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#C7B5E2]/35">
-                        <div className="flex items-center gap-2 text-xs font-mono font-bold text-[#1C1921]">
-                          <span className="px-2.5 py-1 rounded-full bg-purple-100 text-purple-800">
-                            {stepResult.latest_result?.sender || "orchestrator"}
-                          </span>
-                          <ArrowRight className="w-3.5 h-3.5 text-[#585066]" />
-                          <span className="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800">
-                            {stepResult.latest_result?.recipient || "chief_of_staff"}
-                          </span>
-                        </div>
-                        <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-mono font-bold">
-                          STEP {stepResult.current_step ?? 1} / {stepResult.total_steps ?? 3}
-                        </span>
-                      </div>
-
-                      {Array.isArray(stepResult.latest_result?.payload?.findings) ? (
-                        <div className="space-y-3">
-                          <h3 className="text-xs font-mono font-bold uppercase text-[#585066]">
-                            Synthesized Step Findings
-                          </h3>
-                          {stepResult.latest_result.payload.findings.map((finding: string, idx: number) => (
-                            <div
-                              key={idx}
-                              className="p-4 rounded-xl bg-[#F5F2FA] border border-[#C7B5E2]/40 text-sm text-[#1C1921] leading-relaxed"
-                            >
-                              <FormattedMarkdownBlock text={finding} />
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <FormattedMarkdownBlock
-                          text={
-                            stepResult.latest_result?.payload?.summary ||
-                            stepResult.message ||
-                            "Step executed cleanly."
-                          }
-                        />
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+              {preview && <p className="text-sm text-purple-900">No actions taken. Run task uses your original request. Add any changes there first.</p>}
+              {workflow?.goal && <p className="text-sm text-[#67567a] whitespace-pre-wrap break-words max-h-28 overflow-auto">{workflow.goal}</p>}
+              {loading ? <div role="status" className="flex items-center gap-3 text-purple-900 bg-purple-50 rounded-2xl p-4"><Loader2 size={18} className="animate-spin shrink-0"/>{activeEdge?.message || "Working on your task…"}</div>
+              : latestFormattedText ? <div className="rounded-2xl bg-white p-5 border border-purple-100 [overflow-wrap:anywhere] overflow-x-auto"><FormattedMarkdownBlock text={latestFormattedText}/></div>
+              : !problem && <p className="rounded-2xl bg-[#f1ebff] p-4 text-sm text-purple-950">
+                {isGated ? "Waiting for your decision above." : workflow?.status==="planned" ? "Plan ready. Review the steps and run the first one when you’re ready." : workflow?.status==="awaiting_input" ? "Answer the question above to continue." : "No answer was saved for this task."}</p>}
+              {files>0 && <button className="text-sm text-purple-800 font-semibold cursor-pointer" onClick={()=>setWorkspaceTab("shadow")}>Review file changes ({files}) →</button>}
+              {hasResult && <details className="text-xs text-[#67567a]">
+                <summary className="font-semibold cursor-pointer">Technical details</summary>
+                <pre className="mt-3 p-4 rounded-xl bg-[#211833] text-white max-h-80 overflow-auto whitespace-pre-wrap">{JSON.stringify(reactOutput || collabOutput || stepResult,null,2)}</pre>
+              </details>}
+            </section>}
           </div>
         ) : (
           <ShadowAndDocsPanel
@@ -1664,6 +1201,7 @@ export default function WorkflowsPage() {
             projectId={activeProject?.id}
           />
         )}
+        </div>
       </div>
     </div>
   );
