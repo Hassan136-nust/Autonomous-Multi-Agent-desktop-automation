@@ -35,6 +35,30 @@ from app.config import settings
 from tests.operator_session import register_operator
 
 
+def test_rejected_github_token_keeps_huntr_session(monkeypatch):
+    async def reject(self, method, url, **kwargs):
+        return gh.httpx.Response(401, json={"message": "Bad credentials"})
+
+    monkeypatch.setattr(gh.httpx.AsyncClient, "request", reject)
+    app.dependency_overrides[gh.credentials] = lambda: "rejected-token"
+    try:
+        with TestClient(app) as client:
+            register_operator(client)
+            user = client.get("/api/v1/auth/me").json()
+            assert user["authenticated"]
+            response = client.get("/api/v1/github/repos", headers={"Origin": "http://localhost:3000"})
+            assert response.status_code == 409
+            assert response.headers["X-GitHub-Reconnect"] == "1"
+            assert "x-github-reconnect" in response.headers["access-control-expose-headers"].lower()
+            stream = client.post("/api/v1/github/preview/stream", json={"repo":"demo/repo","issue":3})
+            assert json.loads(stream.text.splitlines()[-1])["code"] == "github_reconnect"
+            assert client.get("/api/v1/auth/me").json() == user
+            client.post("/api/v1/auth/logout").raise_for_status()
+            assert client.get("/api/v1/github/status").status_code == 401
+    finally:
+        app.dependency_overrides.pop(gh.credentials, None)
+
+
 def test_connected_issue_to_draft(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "GITHUB_CLIENT_ID", "test-client")
     monkeypatch.setattr(settings, "GITHUB_CLIENT_SECRET", "test-secret")

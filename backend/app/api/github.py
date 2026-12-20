@@ -79,6 +79,14 @@ async def connect(who=Depends(owner)):
     return response
 
 
+class GitHubReconnect(HTTPException):
+    """The linked provider credential failed, not the Orbii session."""
+
+    def __init__(self):
+        super().__init__(409, "Reconnect GitHub to renew repository access.",
+                         headers={"X-GitHub-Reconnect": "1"})
+
+
 async def github(token, method, path, **kwargs):
     async with httpx.AsyncClient(timeout=20) as client:
         try:
@@ -86,6 +94,8 @@ async def github(token, method, path, **kwargs):
                 "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json"}, **kwargs)
         except httpx.RequestError:
             raise HTTPException(502, "GitHub could not be reached.")
+    if response.status_code == 401:
+        raise GitHubReconnect()
     if response.is_error:
         raise HTTPException(response.status_code, f"GitHub declined the request (HTTP {response.status_code}).")
     return response.json()
@@ -127,7 +137,7 @@ async def credentials(who=Depends(owner), db=Depends(get_db)):
     try:
         return vault().decrypt(row.encrypted_token.encode()).decode()
     except InvalidToken:
-        raise HTTPException(409, "Reconnect GitHub to renew this connection.")
+        raise GitHubReconnect()
 
 
 def repo_path(repo):
@@ -218,7 +228,7 @@ async def scan_events(req, token, who):
     proposal = seal(dict(owner=who, purpose="screened-patch", repo=req.repo, issue=req.issue, path=path,
                          connection=hashlib.sha256(token.encode()).hexdigest(),
                          base=base, head=head, blob=item["sha"], content=fixed,
-                         branch="huntr/issue-"+str(req.issue)+"-"+secrets.token_hex(5)))
+                         branch="orbii/issue-"+str(req.issue)+"-"+secrets.token_hex(5)))
     yield {"type":"result", "patch":{"diff":diff, "checks":[before,after], "head":head, "proposal":proposal}}
 
 
@@ -239,6 +249,8 @@ def event_stream(events):
         try:
             async for event in events:
                 yield json.dumps(event) + "\n"
+        except GitHubReconnect as err:
+            yield json.dumps({"type":"error", "message":err.detail, "code":"github_reconnect"}) + "\n"
         except HTTPException as err:
             yield json.dumps({"type":"error", "message":err.detail}) + "\n"
     return StreamingResponse(stream(), media_type="application/x-ndjson",

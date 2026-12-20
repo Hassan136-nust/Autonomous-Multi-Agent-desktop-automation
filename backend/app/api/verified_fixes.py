@@ -68,5 +68,5 @@ async def prepare(req: FixRequest, token=Depends(gh.credentials), who=Depends(gh
         result["proposal"]=gh.seal(dict(owner=who,purpose="screened-patch",parent_pr=snapshot["number"],connection=hashlib.sha256(token.encode()).hexdigest(),
             repo=snapshot["repo"],issue=snapshot["number"],path=req.path,base=pr["head"]["ref"],head=snapshot["head"],
             regression={"function":req.function,"cases":result["cases"]},
-            blob=item["sha"],content=after,branch="huntr/review-fix-"+secrets.token_hex(6)))
+            blob=item["sha"],content=after,branch="orbii/review-fix-"+secrets.token_hex(6)))
     return result

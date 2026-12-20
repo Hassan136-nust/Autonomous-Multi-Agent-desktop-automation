@@ -113,10 +113,10 @@ def shared_collection_fix(source, path):
 
 
 def repair(source, path, issue_body=""):
-    if re.search(r"^```(?:huntr|orrery)-settings\b", issue_body, re.MULTILINE):
-        blocks = re.findall(r"^```(?:huntr|orrery)-settings[ \t]*\r?\n(.*?)^```[ \t]*\r?$", issue_body, re.MULTILINE | re.DOTALL)
+    if re.search(r"^```(?:orbii|huntr|orrery)-settings\b", issue_body, re.MULTILINE):
+        blocks = re.findall(r"^```(?:orbii|huntr|orrery)-settings[ \t]*\r?\n(.*?)^```[ \t]*\r?$", issue_body, re.MULTILINE | re.DOTALL)
         if len(blocks) != 1 or not path.endswith(".json"):
-            raise HTTPException(422, "Use one complete huntr-settings block in the issue and choose a JSON file.")
+            raise HTTPException(422, "Use one complete orbii-settings block in the issue and choose a JSON file.")
         return settings_change(source, blocks[0])
     if path.endswith(".json"):
         try:

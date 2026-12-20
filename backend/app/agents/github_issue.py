@@ -60,7 +60,7 @@ class Suggestion(BaseModel):
 
 async def resolve(source, path, title, body):
     issue = (title + "\n" + body).strip()
-    if re.search(r"^```(?:huntr|orrery)-settings\b", body, re.MULTILINE):
+    if re.search(r"^```(?:orbii|huntr|orrery)-settings\b", body, re.MULTILINE):
         return repair(source, path, body)
     # A small offline path for unambiguous single-setting requests.
     setting = re.fullmatch(r"set\s+`?([\w.-]+)`?\s+to\s+(.+?)(?:\s+in\s+`?[\w./-]+\.json`?)?", title.strip(), re.I)
@@ -86,7 +86,7 @@ async def resolve(source, path, title, body):
             return fixed, explanation, check
     model = LLMFactory.get_chat_model()
     if model is None:
-        raise HTTPException(422, "This issue needs a language model. Configure a Groq or Gemini provider in HUNTR, then retry.")
+        raise HTTPException(422, "This issue needs a language model. Configure a Groq or Gemini provider in Orbii, then retry.")
     if len(source) + len(issue) > 32000:
         raise HTTPException(422, "The issue and file exceed the model review limit. Narrow the issue or choose a smaller file.")
     instructions = (
