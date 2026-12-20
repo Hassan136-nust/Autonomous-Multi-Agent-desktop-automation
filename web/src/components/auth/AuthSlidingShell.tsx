@@ -3,11 +3,12 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { apiFetch } from "@/lib/api";
 import toast from "react-hot-toast";
-import { ArrowRight, Building2, Lock, Mail } from "lucide-react";
-import MoltenMetal from "@/components/ui/MoltenMetal";
+import { ArrowRight, Building2, Lock, Mail, ShieldCheck, LoaderCircle } from "lucide-react";
+import { LandingPortrait } from "../landing/LandingPortrait";
+import a from "./auth.module.css";
 
 interface AuthSlidingShellProps {
   initialMode: "login" | "signup";
@@ -15,13 +16,16 @@ interface AuthSlidingShellProps {
 
 export const AuthSlidingShell: React.FC<AuthSlidingShellProps> = ({ initialMode }) => {
   const router = useRouter();
+  const reduce = useReducedMotion();
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
-  const [organizationName, setOrganizationName] = useState("HUNTR Workspace");
+  const [organizationName, setOrganizationName] = useState("Orbii Workspace");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [field, setField] = useState('');
   const [loading, setLoading] = useState(false);
 
   const switchMode = (next: "login" | "signup") => {
+    setField('');
     setMode(next);
     if (typeof window !== "undefined") {
       window.history.replaceState(null, "", next === "login" ? "/login" : "/signup");
@@ -59,79 +63,57 @@ export const AuthSlidingShell: React.FC<AuthSlidingShellProps> = ({ initialMode 
 
   const isSignup = mode === "signup";
 
+
   const visualPanel = (
     <motion.div
-      key="visual-panel"
-      layout
-      transition={{ type: "spring", stiffness: 220, damping: 26 }}
-      className={`relative px-8 pt-8 sm:px-10 sm:pt-10 pb-0 flex flex-col justify-between overflow-hidden min-h-[520px] ${
-        isSignup ? "lg:order-2" : "lg:order-1"
-      }`}
+      layout={!reduce}
+      transition={{ type: "spring", stiffness: 220, damping: 30 }}
+      className={a.scene}
     >
-      <div className="absolute inset-0 opacity-85 pointer-events-none">
-        <MoltenMetal speed={0.45} />
-      </div>
-
-      <Link href="/" className="relative z-10 flex items-center gap-2.5 w-fit">
-        <div className="w-8 h-8 rounded-full bg-white/90 flex items-center justify-center p-1 shadow-md">
-          <img src="/logo.png" alt="HUNTR" className="w-full h-full object-contain" />
+      <Link href="/" className={a.brand}><img src="/orbii-crew.svg" width="34" height="34" alt=""/>Orbii</Link>
+      <div className={a.stage} aria-hidden="true">
+        <div className={a.crew} key={mode}>
+          <div className={a.chief}><LandingPortrait index={0}/></div>
+          <div className={a.left}><LandingPortrait index={isSignup ? 1 : 2}/></div>
+          <div className={a.right}><LandingPortrait index={isSignup ? 3 : 4}/></div>
         </div>
-        <span className="font-bold text-white tracking-tight">HUNTR</span>
-      </Link>
-
-      {/* Full-bleed HUNTR login-robot.png anchored flush to bottom, facing toward the form */}
-      <div className="relative z-10 mt-auto -mx-8 sm:-mx-10 flex justify-center items-end">
-        <img
-          src="/login-robot.png"
-          alt="HUNTR Autonomous Robot"
-          className={`h-[440px] sm:h-[520px] w-full object-contain object-bottom drop-shadow-[0_24px_50px_rgba(167,139,250,0.45)] transition-transform duration-300 origin-bottom ${
-            isSignup ? "-scale-x-105 scale-y-105" : "scale-105"
-          }`}
-        />
+        <div className={a.guard}><LandingPortrait index={5}/></div>
+        <span className={a.greeting}>{isSignup ? "Hi there!" : "Hello again!"}</span>
+        <span className={a.mail}><Mail size={26}/></span>
+        <span className={a.lock}><ShieldCheck size={22}/>No peeking!</span>
       </div>
     </motion.div>
   );
 
   const formPanel = (
     <motion.div
-      key="form-panel"
-      layout
-      transition={{ type: "spring", stiffness: 220, damping: 26 }}
-      className={`bg-white/95 backdrop-blur-xl p-8 sm:p-12 flex flex-col justify-center ${
-        isSignup ? "lg:order-1" : "lg:order-2"
-      }`}
+      layout={!reduce}
+      transition={{ type: "spring", stiffness: 220, damping: 30 }}
+      className={a.form}
     >
       <AnimatePresence mode="wait">
         <motion.div
           key={mode}
-          initial={{ opacity: 0, x: isSignup ? -16 : 16 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: isSignup ? 16 : -16 }}
-          transition={{ duration: 0.25 }}
+          initial={reduce ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: reduce ? 0 : 0.2 }}
         >
           <div className="mb-7">
-            <span className="tag-pill px-3 py-1 rounded-full font-mono text-[10px] font-bold text-[#585066]">
-              {isSignup ? "CREATE WORKSPACE" : "OPERATOR ACCESS"}
-            </span>
-            <h1 className="text-3xl font-bold text-[#1C1921] mt-3">
-              {isSignup ? "Register Operator" : "Welcome back"}
-            </h1>
-            <p className="text-sm text-[#585066] mt-1">
-              {isSignup
-                ? "Create your workspace to orchestrate autonomous desktop operations."
-                : "Sign in to govern your autonomous multi-agent workflows."}
-            </p>
+            <h1>{isSignup ? "Create your account" : "Welcome back"}</h1>
+            <p>{isSignup ? "Set up a workspace for you and your crew." : "Sign in to pick up where your crew left off."}</p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4"
+            onFocus={event => setField(event.target.id)}
+            onBlur={() => setField("")}
+          >
             {isSignup && (
               <div>
-                <label className="block font-mono text-[11px] font-bold text-[#585066] mb-1.5">
-                  ORGANIZATION
-                </label>
+                <label htmlFor="organization">Workspace name</label>
                 <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-white border border-[#C7B5E2]/60">
                   <Building2 className="w-4 h-4 text-[#585066]" />
-                  <input
+                  <input id="organization" autoComplete="organization"
                     type="text"
                     required
                     minLength={2}
@@ -144,35 +126,31 @@ export const AuthSlidingShell: React.FC<AuthSlidingShellProps> = ({ initialMode 
             )}
 
             <div>
-              <label className="block font-mono text-[11px] font-bold text-[#585066] mb-1.5">
-                WORK EMAIL
-              </label>
+              <label htmlFor="email">Email</label>
               <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-white border border-[#C7B5E2]/60">
                 <Mail className="w-4 h-4 text-[#585066]" />
-                <input
+                <input id="email" autoComplete="username"
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="operator@huntr.ai"
+                  placeholder="you@example.com"
                   className="w-full text-sm bg-transparent focus:outline-none text-[#1C1921]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block font-mono text-[11px] font-bold text-[#585066] mb-1.5">
-                {isSignup ? "PASSWORD (MIN 8 CHARS)" : "PASSWORD"}
-              </label>
+              <label htmlFor="password">Password</label>
               <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-white border border-[#C7B5E2]/60">
                 <Lock className="w-4 h-4 text-[#585066]" />
-                <input
+                <input id="password" autoComplete={isSignup ? "new-password" : "current-password"}
                   type="password"
                   required
                   minLength={isSignup ? 8 : 1}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder={isSignup ? "At least 8 characters" : "Enter your password"}
                   className="w-full text-sm bg-transparent focus:outline-none text-[#1C1921]"
                 />
               </div>
@@ -181,25 +159,25 @@ export const AuthSlidingShell: React.FC<AuthSlidingShellProps> = ({ initialMode 
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-[#1C1921] text-white py-3.5 rounded-2xl text-sm font-semibold flex items-center justify-center gap-2 hover:bg-[#312B3B] transition-all cursor-pointer disabled:opacity-50"
+              className="w-full bg-[#28193c] text-white py-3.5 rounded-full text-sm font-semibold flex items-center justify-center gap-2 hover:bg-[#6439b4] transition-all cursor-pointer disabled:opacity-50"
             >
               {loading
                 ? isSignup
                   ? "Creating account..."
                   : "Signing in..."
                 : isSignup
-                ? "Create Account"
-                : "Sign In"}
-              <ArrowRight className="w-4 h-4" />
+                ? "Create account"
+                : "Sign in"}
+              {loading ? <LoaderCircle size={18} className="motion-safe:animate-spin"/> : <ArrowRight size={18}/>}
             </button>
           </form>
 
-          <p className="text-xs text-[#585066] text-center mt-6">
-            {isSignup ? "Already registered? " : "Need an operator account? "}
+          <p className="text-sm text-[#585066] text-center mt-6">
+            {isSignup ? "Already have an account? " : "New to Orbii? "}
             <button
               type="button"
               onClick={() => switchMode(isSignup ? "login" : "signup")}
-              className="font-bold text-[#1C1921] underline cursor-pointer"
+              disabled={loading} className="font-bold text-[#6534a3] hover:underline cursor-pointer"
             >
               {isSignup ? "Sign in" : "Create account"}
             </button>
@@ -210,11 +188,11 @@ export const AuthSlidingShell: React.FC<AuthSlidingShellProps> = ({ initialMode 
   );
 
   return (
-    <div className="min-h-screen bg-[#F5F2FA] flex items-center justify-center p-4 sm:p-8">
-      <div className="w-full max-w-5xl rounded-[36px] bg-[#161224] border border-white/70 shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-2">
+    <main className={a.page}>
+      <div className={a.shell} data-signup={isSignup} data-field={field}>
         {visualPanel}
         {formPanel}
       </div>
-    </div>
+    </main>
   );
 };

@@ -1,0 +1,81 @@
+.page {
+  min-height:100svh; display:grid; place-items:center; padding:24px;
+  background:#f6f3fc; color:#241832;
+}
+.shell {
+  width:min(1060px,100%); display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  background:white; border-radius:36px; padding:10px; overflow:hidden;
+  box-shadow:0 18px 70px #44236412,0 0 0 1px #4423640e;
+}
+.scene {
+  position:relative; overflow:hidden; border-radius:28px; min-height:580px;
+  background:#efe8ff url('/agents/landing-valley.png') 72% bottom/cover;
+}
+.shell[data-signup=true] .scene {order:2;background-position:47% bottom}
+.brand {display:flex;align-items:center;gap:7px;width:fit-content;margin:28px;font-size:23px;font-weight:850;letter-spacing:-.065em;position:relative;z-index:1}
+.brand svg {color:#6939be}
+.stage {position:absolute;width:96%;aspect-ratio:1;top:53%;left:50%;translate:-50% -50%;pointer-events:none}
+.crew {position:absolute;inset:0}
+.crew > div,.guard {position:absolute;aspect-ratio:1;filter:drop-shadow(0 12px 8px #481d6429)}
+.chief {width:66%;left:17%;top:7%}
+.left,.right {width:36%;top:57%}
+.left {left:3%}
+.right {right:3%}
+.guard {width:58%;left:21%;top:24%;opacity:0;transform:translateY(40%)}
+.greeting,.mail,.lock {
+  display:flex;align-items:center;gap:7px;position:absolute;top:10%;left:9%;padding:12px 18px;
+  background:white;border-radius:24px 24px 4px 24px;font-size:17px;font-weight:650;letter-spacing:-.025em;
+  box-shadow:0 6px 20px #36185818;rotate:-7deg;
+}
+.mail,.lock {opacity:0;color:#6534a3}
+.lock {top:17%;left:19%}
+.shell[data-field="email"] .mail,
+.shell[data-field="password"] .guard,
+.shell[data-field="password"] .lock {opacity:1;transform:none}
+.shell[data-field="email"] .greeting,
+.shell[data-field="password"] .greeting,
+.shell[data-field="password"] .crew {opacity:0;transform:translateY(24%)}
+.form {display:flex;flex-direction:column;justify-content:center;padding:48px clamp(28px,5vw,72px)}
+.form h1 {font-size:clamp(33px,3.6vw,46px);line-height:1.05;font-weight:700;letter-spacing:-.065em;text-wrap:balance}
+.form h1 + p {color:#675b76;font-size:15px;line-height:1.55;margin-top:12px}
+.form label {display:block;font-size:14px;font-weight:600;margin-bottom:7px}
+.form label + div {padding-block:14px;border-radius:14px}
+.form label + div:focus-within {border-color:#9257d6;box-shadow:0 0 0 3px #ac84e92b}
+.form input {min-width:0;font-size:16px}
+.form button[type=submit] {margin-top:10px;font-size:16px}
+@media(prefers-reduced-motion:no-preference) {
+  .crew,.guard,.greeting,.mail,.lock {transition:opacity .22s,transform .48s cubic-bezier(.2,.85,.3,1.25)}
+  .crew > div {animation:arrive .75s cubic-bezier(.18,.85,.35,1.18) backwards}
+  .crew > .left {animation-delay:.12s}
+  .crew > .right {animation-delay:.22s}
+  .mail,.greeting,.lock {animation:float 3s ease-in-out infinite}
+  .shell[data-field="email"] .mail {animation:deliver .6s ease-out, float 3s .6s ease-in-out infinite}
+}
+@keyframes arrive {from {opacity:0;transform:translateY(40%) rotate(-12deg)}}
+@keyframes float {50% {translate:0 -10%;rotate:-3deg}}
+@keyframes deliver {from {translate:-95% 90%;rotate:-30deg}}
+@media(max-width:780px) {
+  .page {padding:12px}
+  .shell {grid-template-columns:1fr;max-width:490px;border-radius:28px;padding:7px}
+  .shell[data-signup=true] .scene {order:0}
+  .scene {min-height:0;height:clamp(150px,25svh,218px);border-radius:22px}
+  .brand {margin:12px;font-size:16px;gap:4px}
+  .brand svg {width:19px}
+  .stage {height:95%;width:auto;top:52%}
+  .chief {width:82%;left:9%;top:9%}
+  .left,.right {width:49%;top:45%}
+  .left {left:-26%}
+  .right {right:-26%}
+  .guard {width:76%;left:12%;top:18%}
+  .greeting,.mail,.lock {top:6%;left:78%;padding:6px 10px;font-size:12px;white-space:nowrap;rotate:6deg;border-radius:14px 14px 14px 3px}
+  .lock {left:65%}
+  .mail svg,.lock svg {width:16px;height:16px}
+  .form {padding:26px 16px 20px}
+  .form h1 {font-size:30px}
+  .form h1 + p {font-size:14px;margin-top:6px}
+  .form label + div {padding-block:11px}
+}
+@media(max-width:370px) {
+  .stage {max-height:145px}
+  .lock {left:56%}
+}
