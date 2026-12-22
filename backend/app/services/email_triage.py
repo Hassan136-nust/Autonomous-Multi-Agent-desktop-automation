@@ -696,7 +696,14 @@ class EmailTriageService:
                 msg.set_content(draft["body"])
                 port = int(resolved_smtp.get("port") or 465)
                 secure = resolved_smtp.get("secure", port == 465)
-                if secure or port == 465:
+                if settings.APP_ENV.lower() == "production" and os.getenv("RENDER"):
+                    from app.services.cloud_mail import deliver
+                    draft["status"] = "sending"
+                    try:
+                        await deliver(resolved_smtp, msg)
+                    finally:
+                        draft["status"] = "awaiting_approval"
+                elif secure or port == 465:
                     with smtplib.SMTP_SSL(resolved_smtp["host"], port, timeout=15, context=ssl.create_default_context()) as server:
                         server.login(resolved_smtp["username"], resolved_smtp["password"])
                         server.send_message(msg)

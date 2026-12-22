@@ -413,7 +413,9 @@ export default function EmailTriagePage() {
           : "Draft rejected — external send blocked"
       );
     } catch (err: any) {
-      toast.error(err?.message || "Decision failed");
+      let message = err?.message || "Decision failed";
+      try { message = JSON.parse(message).detail || message; } catch { /* Network error */ }
+      toast.error(String(message));
     } finally {
       setBusyDraftId(null);
     }
@@ -873,7 +875,8 @@ export default function EmailTriagePage() {
                           onChange={(e) => setUseRealSmtp(e.target.checked)}
                           className="rounded border-slate-300"
                         />
-                        Send via Real SMTP ({mailConfig.smtp_from || mailConfig.configured_email}) on Approve
+                        Send via SMTP ({mailConfig.smtp_from || mailConfig.configured_email}) on approval.
+                        {process.env.NEXT_PUBLIC_ORBII_PROXY === "1" && " On Render, Vercel processes the approved email and Gmail app password over HTTPS."}
                       </label>
                     )}
                   </div>

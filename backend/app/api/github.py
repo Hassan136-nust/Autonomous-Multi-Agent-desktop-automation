@@ -91,11 +91,14 @@ async def github(token, method, path, **kwargs):
     async with httpx.AsyncClient(timeout=20) as client:
         try:
             response = await client.request(method, "https://api.github.com" + path, headers={
-                "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json"}, **kwargs)
+                **({"Authorization": "Bearer " + token} if token else {}),
+                "Accept": "application/vnd.github+json"}, **kwargs)
         except httpx.RequestError:
             raise HTTPException(502, "GitHub could not be reached.")
     if response.status_code == 401:
         raise GitHubReconnect()
+    if response.status_code in (403, 429) and response.headers.get("x-ratelimit-remaining") == "0":
+        raise HTTPException(429, "GitHub’s request limit was reached. Try again after the limit resets.")
     if response.is_error:
         raise HTTPException(response.status_code, f"GitHub declined the request (HTTP {response.status_code}).")
     return response.json()
@@ -259,6 +262,9 @@ def event_stream(events):
 
 async def review_repo(token, repo):
     root = repo_path(repo)
+    if token is None:
+        # Public review endpoints use only unauthenticated GitHub GET requests.
+        return root
     info = await github(token, "GET", root)
     if info["private"] or not info.get("permissions", {}).get("push"):
         raise HTTPException(403, "Choose a connected public repository with write access.")
@@ -299,6 +305,11 @@ def revision(pr):
     return (pr["base"]["sha"], pr["head"]["sha"])
 
 
+@router.get("/public/pulls/{number}/review")
+async def public_review(repo: str, number: int, who=Depends(owner)):
+    return await read_review(repo, number, None, who)
+
+
 @router.get("/pulls/{number}/review")
 async def read_review(repo: str, number: int, token=Depends(credentials), who=Depends(owner)):
     root = await review_repo(token, repo)
@@ -312,9 +323,9 @@ async def read_review(repo: str, number: int, token=Depends(credentials), who=De
     if latest["state"] != "open" or revision(latest) != revision(pr):
         raise HTTPException(409, "The pull request changed. Reload the review.")
     complete = len(files) == pr["changed_files"] and all(f["diff"] for f in files)
-    review = seal(dict(owner=who, purpose="existing-pr-review", repo=repo, number=number,
+    review = seal(dict(owner=who, purpose="public-pr" if token is None else "existing-pr-review", repo=repo, number=number,
                        base=pr["base"]["sha"], head=pr["head"]["sha"], complete=complete,
-                       connection=hashlib.sha256(token.encode()).hexdigest()))
+                       connection=hashlib.sha256((token or "").encode()).hexdigest()))
     return {"head":pr["head"]["sha"], "base":pr["base"]["ref"], "total":pr["changed_files"],
             "complete":complete, "files":files, "review":review, "url":pr["html_url"]}
 
@@ -324,8 +335,8 @@ class ReviewAction(BaseModel):
 
 
 async def current_review(action, token, who):
-    snapshot = unseal(action.review, who, "existing-pr-review", 900)
-    if not secrets.compare_digest(snapshot["connection"], hashlib.sha256(token.encode()).hexdigest()):
+    snapshot = unseal(action.review, who, "public-pr" if token is None else "existing-pr-review", 900)
+    if not secrets.compare_digest(snapshot["connection"], hashlib.sha256((token or "").encode()).hexdigest()):
         raise HTTPException(409, "Reconnect and load this pull request again.")
     root = await review_repo(token, snapshot["repo"])
     url = root + "/pulls/" + str(snapshot["number"])
@@ -396,6 +407,11 @@ async def analyze_review(req: AnalyzeFile, token=Depends(credentials), who=Depen
     async for event in review_events(req, token, who, False):
         if event["type"] == "result":
             return {"notes":event["notes"]}
+
+
+@router.post("/public/pull-review/analyze/stream")
+async def stream_public_review(req: AnalyzeFile, who=Depends(owner)):
+    return event_stream(review_events(req, None, who, True))
 
 
 @router.post("/pull-review/analyze/stream")

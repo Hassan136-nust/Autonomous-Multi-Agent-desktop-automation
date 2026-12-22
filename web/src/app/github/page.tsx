@@ -8,7 +8,7 @@ import { CameraReview, openCameraGate, requestCameraReview } from "@/components/
 import { API_BASE_URL, apiFetch } from "@/lib/api";
 import "./workspace.css";
 import { scanStream } from "./scanStream";
-import { PullReview } from "./PullReview";
+import { PullReview, PublicReview } from "./PullReview";
 
 type Account = { login: string | null; configured: boolean };
 type Issue = {number: number; title: string};
@@ -157,9 +157,7 @@ export default function GithubWorkspace() {
       {patch && !pull && <button className="gh-secondary" disabled={!!busy} onClick={()=>window.dispatchEvent(new Event(openCameraGate))}>Review with camera</button>}
       {pull ? <a className="gh-action" href={pull.url} target="_blank" rel="noreferrer">View PR #{pull.number}</a>
       : <button className="gh-action" disabled={!patch || !!busy} onClick={()=>act("publish")}>{busy==="publish"?"Publishing…":"Approve & open draft PR"}</button>}</footer>
-    </>}</> : <section className="gh-sample"><div><GitPullRequest size={24}/><h2>Review before publishing</h2><p>Connect to inspect an issue fix or review changes in an open pull request.</p></div>
-      <div className="gh-editor"><div className="gh-tab"><FileCode2 size={16}/>settings.json<span>Sample patch</span></div>
-      <div className="gh-code"><pre>{'  {'}</pre><pre className="minus">{'-   "enabled": true,'}</pre><pre className="plus">{'+   "enabled": true'}</pre><pre>{'  }'}</pre></div></div></section>}
+    </>}</> : <PublicReview onActivity={setReviewActivity}/>}
     {error && <p role="alert" className="gh-error">{error}</p>}
     </div></main>;
 }

@@ -86,3 +86,14 @@ def test_withheld_diffs_prevent_approval_and_analysis(review_api,field,value):
     assert client.post("/github/pull-review/analyze",json={**action,"path":rows[0]["filename"]}).status_code == 422
     assert client.post("/github/pull-review/submit",json={**action,"event":"APPROVE","body":""}).status_code == 422
     assert not posted
+
+
+def test_public_diff_cannot_publish(review_api):
+    client, _, _, posted = review_api
+    review = client.get("/github/public/pulls/1/review?repo=example/project").raise_for_status().json()
+    assert review["files"][0]["diff"]
+    response = client.post("/github/pull-review/submit", json={
+        "review": review["review"], "event": "COMMENT", "body": "Checked"
+    })
+    assert response.status_code == 409
+    assert not posted

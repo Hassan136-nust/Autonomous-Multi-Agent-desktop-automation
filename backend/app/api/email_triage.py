@@ -4,7 +4,7 @@ Daily Email / Inbox Triage & Draft Replies API Router
 """
 
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import Response, APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 
 from app.api.auth import get_current_user
@@ -13,6 +13,17 @@ from app.services.mail_profiles import mail_profile_store
 from app.services.scheduler import daily_scheduler
 
 router = APIRouter(prefix="/email-triage", tags=["Daily Email Triage Automation"])
+
+
+class DeliveryClaim(BaseModel):
+    ticket: str = Field(min_length=43, max_length=43)
+    digest: str = Field(pattern="^[a-f0-9]{64}$")
+
+
+@router.post("/delivery-claim")
+async def delivery_claim(req: DeliveryClaim):
+    from app.services.cloud_mail import claim
+    return Response(status_code=204 if claim(req.ticket, req.digest) else 403)
 
 
 class SaveMailConfigRequest(BaseModel):
@@ -203,7 +214,7 @@ async def decide_draft(run_id: str, draft_id: str, req: DecideDraftRequest, sess
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Draft decision failed: {exc}")
+        raise HTTPException(status_code=502, detail="Delivery failed. Check your mail settings and Sent folder.") from None
 
 @router.get("/runs/{run_id}/thread")
 async def get_thread(run_id: str, message_id: str, session=Depends(get_current_user)):

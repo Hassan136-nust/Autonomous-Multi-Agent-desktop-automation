@@ -47,7 +47,30 @@ export function PullReview({repo, login, onActivity}: ReviewProps) {
   </section>;
 }
 
-function ReviewDetail({repo,pr,login,onActivity}: ReviewProps & {pr: Pull}) {
+export function PublicReview({onActivity}: Pick<ReviewProps, "onActivity">) {
+  const [target,setTarget] = useState<{repo:string;number:number}>();
+  const [error,setError] = useState("");
+  return <section className="gh-help">
+    <h2>Review a public pull request</h2>
+    <p>Paste a GitHub link to inspect changes and ask for AI feedback. Connect GitHub to post a review.</p>
+    <form onSubmit={e=>{
+      e.preventDefault();
+      const url=String(new FormData(e.currentTarget).get("url")).trim();
+      const match=/^https:\/\/github\.com\/([a-z0-9-]+\/[a-z0-9_.-]+)\/pull\/([1-9]\d{0,9})(?:\/files)?\/?(?:[?#].*)?$/i.exec(url);
+      setError(match ? "" : "Enter a link like https://github.com/owner/repo/pull/123");
+      setTarget(match ? {repo:match[1],number:Number(match[2])} : undefined);
+    }}>
+      <label>Public pull request URL<input name="url" type="url" placeholder="https://github.com/owner/repo/pull/123" required onChange={()=>setTarget(undefined)} /></label>
+      <button className="gh-action">Load public diff</button>
+    </form>
+    {error && <p role="alert">{error}</p>}
+    {target && <ReviewDetail key={target.repo+":"+target.number} repo={target.repo}
+      login="" readOnly pr={{number:target.number,title:"",author:""}} onActivity={onActivity}/>}
+  </section>;
+}
+
+function ReviewDetail({repo,pr,login,onActivity,readOnly=false}: ReviewProps & {pr: Pull; readOnly?: boolean}) {
+  const endpoint = readOnly ? api+"/public" : api;
   const router=useRouter();
   const [snapshot,setSnapshot] = useState<Snapshot>();
   const [reload,setReload] = useState(0);
@@ -70,15 +93,15 @@ function ReviewDetail({repo,pr,login,onActivity}: ReviewProps & {pr: Pull}) {
   useEffect(()=>{
     const abort = new AbortController();
     setSnapshot(undefined); setFileIndex(0); setNotes({}); setBody(""); setError(""); setEvent("COMMENT"); setSteps([]); setSource(undefined);
-    apiFetch<Snapshot>(api+"/pulls/"+pr.number+"/review?"+new URLSearchParams({repo}), {signal:abort.signal})
+    apiFetch<Snapshot>(endpoint+"/pulls/"+pr.number+"/review?"+new URLSearchParams({repo}), {signal:abort.signal})
       .then(setSnapshot).catch(e=>{if (!abort.signal.aborted) setError(failure(e));});
     return ()=>abort.abort();
-  },[repo,pr.number,reload]);
+  },[repo,pr.number,reload,endpoint]);
   const file = snapshot?.files[fileIndex];
   const self = login.toLowerCase()===pr.author.toLowerCase();
   const selfNote = self && event!=="COMMENT";
   const githubEvent = selfNote ? "COMMENT" : event;
-  const canSubmit = !!snapshot && !busy && !posted &&
+  const canSubmit = !readOnly && !!snapshot && !busy && !posted &&
     (event!=="APPROVE" || snapshot.complete) && (githubEvent==="APPROVE" || !!body.trim());
   const actionLabel = selfNote ? "Post self-review comment" :
     event==="APPROVE" ? "Approve pull request" : event==="REQUEST_CHANGES" ? "Submit change request" : "Post comment";
@@ -89,7 +112,7 @@ function ReviewDetail({repo,pr,login,onActivity}: ReviewProps & {pr: Pull}) {
     setBusy("analyze"); setError(""); setSteps([]); setSource(undefined);
     setNotes(n=>({...n,[file.path]:""}));
     try {
-      for await (const update of scanStream<ReviewEvent>(api+"/pull-review/analyze/stream",
+      for await (const update of scanStream<ReviewEvent>(endpoint+"/pull-review/analyze/stream",
         {review:snapshot.review,path:file.path},controller.signal)) {
         if (update.type==="step") setSteps(previous=>[...previous,update.message]);
         if (update.type==="source") setSource(update);
@@ -141,13 +164,13 @@ function ReviewDetail({repo,pr,login,onActivity}: ReviewProps & {pr: Pull}) {
               if(className!=="language-diff") return <code className={className}>{children}</code>;
               return <code>{String(children).trimEnd().split("\n").map((line,i)=><span key={i} className={line.startsWith("+")?"added":line.startsWith("-")?"removed":""}>{line}{"\n"}</span>)}</code>;
             }}}>{notes[file.path]}</ReactMarkdown></div>
-          {file.path.endsWith(".py") && <button className="gh-secondary" onClick={()=>{
+          {!readOnly && file.path.endsWith(".py") && <button className="gh-secondary" onClick={()=>{
             try {
               sessionStorage.setItem("orrery:fix-context",JSON.stringify({repo,number:pr.number,path:file.path,head:snapshot.head,review:snapshot.review,finding:notes[file.path].slice(0,4000)}));
               router.push("/github/verified-fix");
             } catch {setError("Allow tab storage to open this finding in the verification workspace.");}
           }}>Verify a finding</button>}</section>}</>}
-      {posted ? <a href={posted} target="_blank" rel="noreferrer">View submitted review on GitHub ↗</a> :
+      {readOnly ? <p>Read-only review · Nothing is posted to GitHub.</p> : posted ? <a href={posted} target="_blank" rel="noreferrer">View submitted review on GitHub ↗</a> :
       <fieldset disabled={!!busy}><legend>Review decision</legend><div className="gh-decision-options">
         {(Object.keys(decisions) as Decision[]).map(choice=><label key={choice}><input type="radio" name="pr-decision" checked={event===choice} onChange={()=>setEvent(choice)}/>{decisions[choice]}</label>)}</div>
         {selfNote && <p>You authored this PR. This choice posts an author self-review comment. A formal review decision requires another reviewer.</p>}

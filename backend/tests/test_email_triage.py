@@ -233,7 +233,9 @@ def test_import_to_meeting_calendar_and_delivery(client, monkeypatch):
     monkeypatch.setattr(email_triage_service,"get_env_smtp_config",lambda owner:dict(host="mail.test",username="owner@test.invalid",password="test"))
     server=transport.return_value.__enter__.return_value
     server.login.side_effect=OSError("test transport offline")
-    assert client.post(decision+"/decide",json=approve).status_code==500
+    failed = client.post(decision+"/decide", json=approve)
+    assert failed.status_code == 502
+    assert "test transport offline" not in failed.text
     server.login.side_effect=None
     assert client.post(decision+"/decide",json=approve).raise_for_status().json()["draft"]["status"]=="sent"
     assert client.post(decision+"/decide",json=approve).status_code>=400
@@ -251,3 +253,34 @@ def test_repeated_imap_sync_and_empty_import(client,monkeypatch):
     assert len(first["drafts"])==1 and "11:00" not in first["drafts"][0]["body"]
     second=client.post(root,json={"source_mode":"imap","imap_config":config}).raise_for_status().json()
     assert not second["drafts"] and second["emails"][0]["id"]==emails[0]["id"]
+
+
+def test_cloud_delivery_exactly_once(client, monkeypatch):
+    from app.services import cloud_mail
+    import hashlib
+    import httpx
+
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setattr(cloud_mail.settings, "GITHUB_WEB_URL", "https://test.vercel.app/github")
+    run = client.post("/api/v1/email-triage/run", json={"source_mode": "demo"}).json()
+    draft = run["drafts"][0]
+    path = f"/api/v1/email-triage/runs/{run['run_id']}/drafts/{draft['draft_id']}/decide"
+    monkeypatch.setattr(cloud_mail.settings, "APP_ENV", "production")
+    sent = []
+
+    async def send(self, url, content, headers):
+        assert url == "https://test.vercel.app/api/mail-delivery"
+        ticket = headers["X-Approval"]
+        digest = hashlib.sha256(content).hexdigest()
+        assert cloud_mail.claim(ticket, digest)
+        assert not cloud_mail.claim(ticket, digest)
+        sent.append(True)
+        return httpx.Response(200, json={"sent": True})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", send)
+    body = dict(decision="approved", use_real_smtp=True, smtp_config=dict(
+        host="smtp.gmail.com", username="test@example.org", password="dummy"))
+    assert client.post(path, json=body).raise_for_status().json()["draft"]["status"] == "sent"
+    assert client.post(path, json=body).status_code == 400
+    assert sent == [True]
+    assert not cloud_mail._pending
