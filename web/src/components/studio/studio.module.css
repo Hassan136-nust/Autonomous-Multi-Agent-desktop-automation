@@ -140,42 +140,17 @@
   justify-content: space-between;
   align-items: center;
 }
-.banner:before,
 .banner:after {
   content: "";
-  position: absolute;
-  right: 1%;
-  top: 12%;
-  width: 39%;
-  height: 76%;
-  border-radius: 50%;
-  border: 1.5px dashed #ffffffd9;
-  rotate: -18deg;
-  z-index: -1;
-}
-.banner:after {
-  rotate: 18deg;
-  border-style: solid;
+  position:absolute;
+  inset:82% -6% -42% 48%;
+  background:linear-gradient(160deg,#ffffff85,#ffffff15);
+  border-radius:65% 45% 0 0;
+  transform:rotate(-5deg);
+  z-index:-1;
 }
 .page[data-tool="2"] .banner:after {
-  background: linear-gradient(#8cd7ae, #5bba97);
-  right: -10%;
-  top: 74%;
-  rotate: -8deg;
-  width: 70%;
-}
-.page[data-tool="3"] .banner:before {
-  border: 16px solid #fffc;
-  rotate: 36deg;
-  border-radius: 44% 70% 34% 88%;
-}
-.page[data-tool="0"] .banner:after {
-  border: 9px solid #ffffff73;
-  height: 145%;
-  width: auto;
-  aspect-ratio: 1;
-  right: 7%;
-  top: -20%;
+  background:linear-gradient(165deg,#94dfae,#5aba96);
 }
 .banner p {
   margin: 9px 0 20px;
@@ -211,15 +186,24 @@
   background-size: 200% 200%;
   filter: drop-shadow(0 6px 5px #3a27521a);
 }
-.pet svg {
-  position: absolute;
-  right: -6%;
-  top: 9%;
-  color: var(--accent);
-  fill: white;
-  width: 18%;
-  height: 18%;
+.pet .scene {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  overflow:visible;
+  pointer-events:none;
+  filter:drop-shadow(0 3px 3px #39285414);
 }
+.pet[data-pet="2"] span { scale:-1 1; }
+.banner .pet { margin-right:5%; }
+.lessons .pet .scene, .coach .pet .scene {display:none}
+.pet { --cycle:5.6s; }
+.page[data-working="true"] .banner .pet { --cycle:2.8s; }
+.sprout { transform-origin:-10px 82px; }
+.bloom { transform-origin:-7px 62px; }
+.guideStar { transform-origin:-7px 64px; }
+.pour { stroke-dasharray:2 3; }
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
@@ -277,8 +261,7 @@
   border: none;
 }
 .surface,
-.board,
-.garden {
+.board {
   min-height: 285px;
   overflow: hidden;
   position: relative;
@@ -422,40 +405,79 @@
   display: grid;
   gap: 8px;
 }
-.search input {
-  min-width: 0;
-  flex: 1;
-}
+.search { position: relative; }
+.search svg { position: absolute; left: 16px; pointer-events: none; }
+.shell .search input[type="search"] { min-width:0; width:100%; padding-left:44px; }
 .garden {
-  min-height: 325px;
-  max-height: 570px;
-  overflow-y: auto;
-  background:
-    radial-gradient(ellipse at 80% -5%, #fffede, transparent 52%),
-    linear-gradient(#c7f0ff, #e3ffec 52%, #a6e1ae 52%, #96d59f);
-  color: #204436;
-  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
-  padding: 18px;
-  gap: 12px;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:12px;
+  max-height:540px;
+  overflow-y:auto;
+  padding:6px;
+  margin:-6px;
+  color:#204436;
+  container-type:inline-size;
 }
 .garden .placeholder {
-  grid-column: 1/-1;
+  justify-self:stretch;
+  max-width:none;
+  border-radius:20px;
+  background:linear-gradient(135deg,#e2faf6,#f7fbe8);
 }
-.garden .placeholder svg {
-  color: #247950;
+.shell .garden button {
+  display:grid;
+  grid-template-columns:clamp(110px,29%,190px) minmax(0,1fr) auto;
+  gap:clamp(12px,3cqw,24px);
+  padding:10px 16px 10px 10px;
+  text-align:left;
+  border:1px solid #dcebe4;
+  border-radius:24px;
+  color:#21634f;
+  background:linear-gradient(115deg,#f0faf4,white);
 }
-.garden button {
-  flex-direction: column;
-  width: 100%;
-  background: #ffffffa8;
-  min-height: 172px;
+.shell .garden button:is([aria-pressed="true"],:enabled:hover) {
+  color:#146045;
+  border-color:#53ae88;
+  background:#edfbf4;
+  transform:none;
+  box-shadow:0 3px 6px #165d3810;
 }
-.garden b {
-  max-width: 100%;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+.shell .garden button[aria-pressed="true"] { outline:2px solid #248162; outline-offset:-2px; }
+.note { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; padding:8px 0; }
+.note b,.note > span {
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+.note b {font-size:19px;letter-spacing:-.04em;color:#241c37;}
+.note > span {font-weight:450;color:#5e586d;line-height:1.5;}
+.note small { font-size:12px; }
+.note small:first-child {display:flex;align-items:center;gap:9px;}
+.note small:last-child {font-weight:500;color:#696079;margin-top:4px;}
+.note small span {display:flex;gap:3px;}
+.note i {width:13px;height:5px;border-radius:8px;background:#d9e8df;}
+.note i[data-grown="true"] {background:#39a375;}
+.meadow {
+  display:grid;
+  place-items:center;
+  align-self:stretch;
+  min-height:144px;
+  border-radius:17px;
+  background:
+    radial-gradient(ellipse 28% 5% at 50% calc(50% + 46px),#236d524d,transparent),
+    radial-gradient(circle at 13% 84%,#fff 2px,transparent 3px),
+    radial-gradient(circle at 85% 76%,#fff6a5 3px,transparent 4px),
+    radial-gradient(ellipse 95% 38% at 20% 100%,#94d99d 98%,transparent 100%),
+    radial-gradient(ellipse 100% 49% at 95% 100%,#bbebac 98%,transparent 100%),
+    radial-gradient(circle at 78% 19%,#fff5b6 11px,#fffce350 12px,transparent 35px),
+    linear-gradient(#c6efff,#fffde0);
+}
+@container (max-width:380px) {
+  .shell .garden button {grid-template-columns:94px minmax(0,1fr);padding:8px;}
+  .garden button > svg {display:none;}
+  .note small:first-child {flex-wrap:wrap;}
 }
 .plant {
   height: 90px;
@@ -507,12 +529,28 @@
   left: 19%;
   height: 32%;
   width: 62%;
-  background: linear-gradient(110deg, #efa876, #b85940);
+  background:
+    radial-gradient(circle at 30% 38%,#412431 2px,transparent 2.5px),
+    radial-gradient(circle at 70% 38%,#412431 2px,transparent 2.5px),
+    radial-gradient(ellipse 4px 2px at 18% 58%,#ff9284 90%,transparent),
+    radial-gradient(ellipse 4px 2px at 82% 58%,#ff9284 90%,transparent),
+    linear-gradient(115deg,#ffad75,#ffe0ae 38%,#ed8757);
+  box-shadow:inset 0 -3px 3px #cb714943;
   border-radius: 5px 5px 15px 15px;
   border-top: 6px solid #ffbe91;
 }
-.plant[data-level="0"] {
-  scale: 0.78;
+.plant em::after {
+  content:"";
+  position:absolute;
+  left:42%;
+  top:43%;
+  width:16%;
+  height:22%;
+  background:#512d36;
+  border-radius:0 0 10px 10px;
+}
+.plant[data-level="0"] i:first-child { height:43%; }
+.plant[data-level="1"] b { scale:.65; top:0;
 }
 .plant[data-level="2"],
 .plant[data-level="3"] {
@@ -568,29 +606,22 @@
     0 0 22px #f57e4270;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .pet span {
-    animation: float 4s ease-in-out infinite;
-  }
-  .pet[data-pet="0"] span {
-    animation: inspect 5s ease-in-out infinite;
-  }
-  .pet[data-pet="2"] span {
-    animation: water 4s ease-in-out infinite;
-  }
-  .pet[data-pet="3"] span {
-    animation: paint 3s ease-in-out infinite;
-  }
-  .pet svg {
-    animation: shine 2s ease-in-out infinite alternate;
-  }
-  .page[data-working="true"] .pet span {
-    animation-duration: 1.25s;
-  }
+  .pet span { transform-origin:50% 85%; animation: breathe var(--cycle) ease-in-out infinite; }
+  .banner .pet[data-pet="2"] span { animation-name:tipCan; }
+  .banner .pet[data-pet="3"] span { animation-name:dab; }
+  .pour {animation:water var(--cycle) linear infinite}
+  .sprout {animation:grow var(--cycle) ease-in-out infinite}
+  .bloom {animation:flower var(--cycle) ease-in-out infinite}
+  .ribbon,.spell {stroke-dasharray:1;animation:draw var(--cycle) ease-in-out infinite}
+  .brush,.glint {animation:flash var(--cycle) ease-in-out infinite}
+  .guideStar,.found {animation:appear var(--cycle) ease-out infinite}
+  .pointer {animation:guide var(--cycle) ease-in-out infinite}
+  .beam {animation:readPage var(--cycle) ease-in-out infinite;filter:drop-shadow(0 0 3px #11ccb9)}
   .focus svg {
     animation: tap 1.5s infinite;
   }
-  .plant {
-    animation: sway 4s infinite ease-in-out;
+  .garden button:is(:hover,:focus-visible) .plant {
+    animation: sway .65s ease-in-out twice;
   }
   .board polyline:first-child {
     animation: flow 1s linear infinite;
@@ -615,43 +646,21 @@
     transform: translateY(10px);
   }
 }
-@keyframes float {
-  50% {
-    translate: 0 -7%;
-    rotate: 4deg;
-  }
-}
-@keyframes inspect {
-  30% {
-    translate: -6% 1%;
-    rotate: -8deg;
-  }
-  70% {
-    translate: 6% -3%;
-    rotate: 4deg;
-  }
-}
+@keyframes breathe {50%{transform:translateY(-1.3%) rotate(1deg)}}
+@keyframes tipCan {25%,55%{transform:rotate(-3deg)}}
+@keyframes dab {0%,65%,100%{transform:rotate(0)} 30%{transform:rotate(-3deg)}}
 @keyframes water {
-  40%,
-  55% {
-    rotate: -9deg;
-    translate: -4% 0;
-  }
-  75% {
-    translate: 0 -6%;
-  }
+  0%,18%,63%,100%{opacity:0}
+  25%,54%{opacity:1}
+  to{stroke-dashoffset:-120}
 }
-@keyframes paint {
-  25% {
-    rotate: -6deg;
-  }
-  50% {
-    translate: 0 -5%;
-  }
-  75% {
-    rotate: 6deg;
-  }
-}
+@keyframes grow {0%,25%,100%{transform:scale(.78)} 60%,85%{transform:scale(1)}}
+@keyframes flower {0%,42%,100%{transform:scale(0)} 60%{transform:scale(1.14)} 68%,87%{transform:scale(1)}}
+@keyframes draw {0%,12%{stroke-dashoffset:1} 58%,87%{stroke-dashoffset:0;opacity:1} 99%,100%{stroke-dashoffset:0;opacity:0}}
+@keyframes flash {0%,44%,75%,100%{opacity:0} 56%{opacity:1}}
+@keyframes appear {0%,50%,100%{opacity:0} 61%,86%{opacity:1}}
+@keyframes guide {0%,25%,100%{transform:translate(14px,14px);opacity:0} 51%,77%{transform:translate(0);opacity:1} 62%{transform:translate(-2px,-2px);opacity:1}}
+@keyframes readPage {0%,10%,100%{transform:translateY(0);opacity:0} 15%,50%{opacity:1} 56%,85%{transform:translateY(36px);opacity:0}}
 @keyframes tap {
   50% {
     translate: 9px 8px;
@@ -689,7 +698,8 @@
   }
   .banner .pet {
     margin: 0;
-    width: 32%;
+    width: 29%;
+    margin-left: 12%;
   }
 }
 @media (max-width: 720px) {
@@ -760,4 +770,30 @@
   .board {
     min-height: 260px;
   }
+}
+
+.board polyline:nth-child(2) {
+  stroke:#ff99b9;
+  stroke-width:5;
+  stroke-linecap:round;
+  filter:drop-shadow(0 0 4px #f872a666);
+}
+.board .paintTip {
+  position:absolute;
+  transform:translate(-12%,-88%);
+  z-index:4;
+  pointer-events:none;
+  color:white;
+}
+.board .paintTip svg {
+  position:static;
+  width:32px;
+  height:32px;
+  fill:#ed759b;
+  stroke:currentColor;
+  stroke-width:1.8;
+}
+@media (max-width:540px) {
+  .banner {flex-direction:column;align-items:flex-start;gap:12px}
+  .banner .pet {width:46%;margin:0 auto 0 36%}
 }

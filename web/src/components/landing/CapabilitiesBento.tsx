@@ -56,7 +56,7 @@ function Results() {
   const [filter,setFilter]=useState(0);
   const [expanded,setExpanded]=useState(-1);
   return <article className={s.results}>
-    <Agent key={filter+"-"+expanded} index={4} title="Review the results" caption="See what passed and what needs you."/>
+    <Agent key={"agent-"+filter+"-"+expanded} index={4} title="Review the results" caption="See what passed and what needs you."/>
     <Choices items={["All","Fixed","Blocked","Waiting"]} value={filter} choose={i=>{setFilter(i);setExpanded(-1)}}/>
     <div className={s.list} key={filter}>
       {checks.map(({title,detail,status,icon:Icon,result:Result},i)=>filter && filter!==i+1 ? null :
@@ -83,7 +83,7 @@ function Patch({playing}:{playing:boolean}) {
   const demo=demos[mode];
   const [status,...lines]=demo.steps[step];
   return <article className={s.patch}>
-    <Agent key={mode+"-"+step} index={3} title="Watch a fix" caption="Follow a change from bug to review."/>
+    <Agent key={"agent-"+mode+"-"+step} index={3} title="Watch a fix" caption="Follow a change from bug to review."/>
     <Choices items={demos.map(d=>d.title)} value={mode} choose={i=>{setMode(i);setManual(false);setStep(0)}}/>
     <div className={s.editor}>
       <div><i/><i/><i/>{demo.file}<span>{step+1} / 3</span></div>
@@ -105,7 +105,7 @@ function Risk() {
     setResult(prev=>({index:commands.findIndex(c=>c[1]===input.trim()),run:prev.run+1}));
   }
   return <article className={s.risk}>
-    <Agent key={result.run} index={5} title="Risk check" caption="Try a sample command."/>
+    <Agent key={"agent-"+result.run} index={5} title="Risk check" caption="Try a sample command."/>
     <form onSubmit={e=>{e.preventDefault();scan(text)}}>
       <input aria-label="Sample command" value={text} onChange={e=>{setText(e.target.value);setResult({index:-1,run:result.run})}}/>
       <button disabled={!text.trim()}>Scan</button>
@@ -122,7 +122,7 @@ function Risk() {
 function Desktop(){
   const [approved,setApproved]=useState(false);
   return <article className={s.desktop}>
-    <Agent key={String(approved)} index={2} title="Desktop actions" caption="Practice a decision."/>
+    <Agent key={"agent-"+String(approved)} index={2} title="Desktop actions" caption="Practice a decision."/>
     <div className={s.invoice}>
       <small>Invoice · INV-0042</small>
       <b>Campus shop</b>
@@ -138,7 +138,7 @@ function Impact(){
   const [tab,setTab]=useState(0);
   const [,value,caption,bars]=metrics[tab];
   return <article className={s.impact}>
-    <Agent key={tab} index={0} title="Crew stats" caption="Explore sample metrics."/>
+    <Agent key={"agent-"+tab} index={0} title="Crew stats" caption="Explore sample metrics."/>
     <Choices items={metrics.map(m=>m[0])} value={tab} choose={setTab}/>
     <div key={tab} className={s.chart}>
       <b>{value}</b><p>{caption}</p>

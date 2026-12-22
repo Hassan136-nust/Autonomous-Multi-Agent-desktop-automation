@@ -23,6 +23,9 @@
 .home { background:#fffdf9; }
 .sceneTop {
   position:relative; isolation:isolate; overflow:hidden;
+  display:grid; grid-template-rows:auto 1fr;
+  min-height:100vh;
+  min-height:100dvh;
   --dx:0; --dy:0;
 }
 .landscape {
@@ -30,8 +33,8 @@
   background: #f1eafa url('/agents/landing-valley.png') center bottom / 100% 100% no-repeat;
 }
 .hero {
-  max-width:1480px; margin:auto; display:grid; grid-template-columns:52% 48%;
-  align-items:center; min-height:clamp(520px, 74svh, 875px);
+  width:100%; max-width:1480px; margin-inline:auto; display:grid; grid-template-columns:52% 48%;
+  align-items:center;
   padding:0 4% 5%;
 }
 .copy { padding:0 0 0 4%; z-index:1; }

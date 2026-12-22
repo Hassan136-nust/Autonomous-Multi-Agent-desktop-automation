@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Sprout, Plus, ArrowRight, Trash2, Search } from "lucide-react";
+import { Sprout, Plus, ArrowRight, Trash2, Search, ChevronRight } from "lucide-react";
 import {
   Studio,
   call,
@@ -36,7 +36,7 @@ export default function Garden() {
   const guide = useLesson(2);
   const router = useRouter();
   const visible = items.filter((item) =>
-    (item.title + " " + item.text).toLowerCase().includes(query.toLowerCase()),
+    (item.title + " " + item.text).toLowerCase().includes(query.trim().toLowerCase()),
   );
   const dirty = title !== (entry?.title || "") || text !== (entry?.text || "");
   function choose(item?: Item) {
@@ -133,7 +133,9 @@ export default function Garden() {
           <label className={s.search}>
             <Search />
             <input
-              placeholder="Find a memory"
+              type="search"
+              aria-label="Search memories"
+              placeholder="Search titles and notes"
               value={query}
               onChange={(e) => find(e.target.value)}
             />
@@ -144,7 +146,7 @@ export default function Garden() {
                 <div className={s.placeholder}>
                   <Sprout />
                   <b>{query ? "No matches" : "Plant your first memory"}</b>
-                  <p>Write a note or save a result from Magic Lens.</p>
+                  <p>{query ? "Try a different word or clear the search." : "Write a note or save a result from Magic Lens."}</p>
                 </div>
               ) : (
                 visible.map((item) => (
@@ -154,19 +156,27 @@ export default function Garden() {
                     aria-pressed={entry?.id === item.id}
                     onClick={() => choose(item)}
                   >
-                    <Plant uses={item.uses} />
-                    <b>{item.title}</b>
-                    <small>
-                      {item.source} · {item.uses}{" "}
-                      {item.uses === 1 ? "use" : "uses"}
-                    </small>
+                    <span className={s.meadow}>
+                      <Plant uses={item.uses} />
+                    </span>
+                    <span className={s.note}>
+                      <small>
+                        {["Seedling", "Budding", "Flowering", "Full bloom"][Math.min(item.uses, 3)]}
+                        <span aria-hidden="true">{[1, 2, 3].map(n => (
+                          <i key={n} data-grown={item.uses >= n} />
+                        ))}</span>
+                      </small>
+                      <b>{item.title}</b>
+                      <span>{item.text.slice(0, 240)}</span>
+                      <small>{item.source} · {item.uses} {item.uses === 1 ? "use" : "uses"}</small>
+                    </span>
+                    <ChevronRight aria-hidden="true" />
                   </button>
                 ))
               ))}
           </div>
           <p>
-            Each trip to Air Canvas grows a plant. Only notes you choose to save
-            appear here.
+            Open a memory and choose “Use in Air Canvas” to grow it. Three uses bring it to full bloom.
           </p>
         </section>
         <section className={s.card}>

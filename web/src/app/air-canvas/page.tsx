@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import {
+  Paintbrush,
   Play,
   Trash2,
   Save,
@@ -237,7 +238,13 @@ export default function Canvas() {
                 vectorEffect="non-scaling-stroke"
               />
             </svg>
-            {!steps.length && (
+            {path.length > 0 && (
+              <div aria-hidden="true" className={s.paintTip}
+                style={{left:path[path.length-1].x+"%",top:path[path.length-1].y+"%"}}>
+                <Paintbrush />
+              </div>
+            )}
+            {!steps.length && !path.length && (
               <div className={s.placeholder}>
                 <b>Draw a loop to add {ops[tools[tool]]}</b>
                 <p>Use your hand or mouse, or press Add below.</p>
