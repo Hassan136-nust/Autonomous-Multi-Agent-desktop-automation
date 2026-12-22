@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/prepare-ocr.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/prepare-ocr.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"

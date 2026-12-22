@@ -46,3 +46,6 @@ create_commits.py
 update_proposal_script.py
 extracted_proposal.json
 commit_msg.tmp
+
+# Generated from locked Tesseract packages
+/web/public/ocr/
