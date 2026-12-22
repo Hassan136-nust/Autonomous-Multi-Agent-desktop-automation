@@ -4,7 +4,8 @@ Governance, Policy-as-Code & Outbound Egress Control API Router
 """
 
 from typing import List, Optional, Literal
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from app.api.auth import get_current_user
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from app.risk_engine.yaml_policy import yaml_policy_engine
@@ -14,7 +15,6 @@ from app.risk_engine.policy import PolicyGateway
 from app.risk_engine.earned_autonomy import earned_autonomy
 from app.agents.cost_governor import cost_governor
 from app.agents.orchestrator import chief_of_staff
-from app.execution.shadow_ws import shadow_workspace
 from app.core.audit_ledger import audit_ledger
 from app.agents.evals import evals_engine
 
@@ -37,7 +37,7 @@ async def list_yaml_policies():
     return {"rules": yaml_policy_engine.rules}
 
 
-@router.post("/policies/reload")
+@router.post("/policies/reload", dependencies=[Depends(get_current_user)])
 async def reload_yaml_policies():
     yaml_policy_engine.reload()
     audit_ledger.append("governance", "policy.reloaded", "human_operator", {"count": len(yaml_policy_engine.rules)})
@@ -49,7 +49,7 @@ async def list_egress_domains():
     return {"allowed_domains": sorted(egress_gateway.allowed_domains)}
 
 
-@router.post("/egress/approve")
+@router.post("/egress/approve", dependencies=[Depends(get_current_user)])
 async def approve_egress_domain(req: ApproveDomainRequest):
     clean = req.domain.lower().strip()
     if "." not in clean or " " in clean or "://" in clean:
@@ -76,21 +76,20 @@ async def compute_blast_radius(req: BlastRadiusRequest):
 
 
 @router.get("/blast-radius/active")
-async def get_active_blast_radius():
+async def get_active_blast_radius(session: dict = Depends(get_current_user)):
     """
-    Computes a live 3D Blast Radius map from any workflow currently paused at
-    the Risk Gate, staged Shadow Workspace diffs, or the most recent workflow.
+    Show this workspace's pending approval or a neutral sandbox view.
     """
-    staged = [f["relative_path"] for f in shadow_workspace.list_staged_diffs()]
+    tenant = session["user"]["tenant_id"]
     paused_wf = next(
-        (w for w in chief_of_staff.active_workflows.values() if w.status == "awaiting_approval"),
+        (w for w in chief_of_staff.active_workflows.values() if tenant and w.tenant_id == tenant and w.status == "awaiting_approval"),
         None,
     )
     if paused_wf:
         pa = paused_wf.pending_approval or {}
         score = float(pa.get("risk_score", 68.0))
         level = "CRITICAL" if score >= 75 else "HIGH"
-        deps = staged or [
+        deps = [
             f"workflow:{paused_wf.workflow_id[:8]}",
             "audit_ledger.hash_chain",
             "shadow_overlay",
@@ -101,14 +100,6 @@ async def get_active_blast_radius():
             risk_score=score,
             risk_level=level,
             dependent_resources=deps,
-        )
-
-    if staged:
-        return BlastRadiusCalculator.compute_3d_blast_radius(
-            target_resource=staged[0],
-            risk_score=42.0,
-            risk_level="MEDIUM",
-            dependent_resources=staged[1:] or ["shadow_overlay", "live_sandbox"],
         )
 
     return BlastRadiusCalculator.compute_3d_blast_radius(
@@ -150,7 +141,7 @@ async def get_cost_governor_defaults():
     return cost_governor.get_defaults()
 
 
-@router.post("/budgets")
+@router.post("/budgets", dependencies=[Depends(get_current_user)])
 async def update_cost_governor_defaults(req: CostBudgetRequest):
     cfg = cost_governor.configure_defaults(
         max_tokens=req.max_tokens,

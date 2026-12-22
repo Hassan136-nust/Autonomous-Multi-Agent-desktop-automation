@@ -15,7 +15,7 @@ from app.core.event_bus import event_bus
 from app.api.auth import get_current_user
 from pathlib import Path
 from app.config import settings
-from app.database.models import Project
+from app.database.models import Project, Tenant
 from app.database.session import get_db
 from app.execution.error_scanner import WorkspaceErrorScanner
 from app.execution.filesystem import FilesystemService
@@ -67,14 +67,12 @@ def _extract_tenant_id(request: Request) -> Optional[str]:
 @router.get("")
 async def list_projects(request: Request, db: AsyncSession = Depends(get_db)):
     tenant_id = _extract_tenant_id(request)
-    rows = (
-        await db.execute(select(Project).where(Project.tenant_id == tenant_id).order_by(Project.created_at.desc()))
-    ).scalars().all()
-
-    if tenant_id:
-        scoped = [p for p in rows if p.tenant_id in (tenant_id, None)]
-    else:
-        scoped = rows
+    query = select(Project).where(Project.tenant_id == tenant_id).order_by(Project.created_at.desc())
+    scoped = (await db.scalars(query)).all()
+    if not scoped:
+        # Dashboard and project selector can initialize the same account concurrently.
+        await db.execute(select(Tenant.id).where(Tenant.id == tenant_id).with_for_update())
+        scoped = (await db.scalars(query)).all()
 
     if not scoped:
         default_proj = Project(
@@ -89,6 +87,9 @@ async def list_projects(request: Request, db: AsyncSession = Depends(get_db)):
         await db.refresh(default_proj)
         scoped = [default_proj]
 
+    default_root = Path("./sandbox/tenants", tenant_id).resolve()
+    if any(Path(p.root_path).resolve() == default_root for p in scoped):
+        default_root.mkdir(parents=True, exist_ok=True)
     if not ACTIVE_PROJECT_STATE.get(tenant_id) and scoped:
         ACTIVE_PROJECT_STATE[tenant_id] = scoped[0].id
 
@@ -140,12 +141,12 @@ async def create_project(
         raise HTTPException(403, "Choose a directory inside your tenant workspace")
     clean_root = str(root)
     existing = (
-        await db.execute(select(Project).where(Project.root_path == clean_root))
+        await db.execute(select(Project).where(Project.root_path == clean_root, Project.tenant_id == tenant_id).limit(1))
     ).scalar_one_or_none()
     if existing and existing.tenant_id in (tenant_id, None):
         ACTIVE_PROJECT_STATE[tenant_id] = existing.id
         data = _serialize_project(existing)
-        await event_bus.emit_event("project.activated", "global", data, agent_id="desktop_companion")
+        await event_bus.emit_event("project.activated", "global", data, agent_id="desktop_companion", tenant_id=request.state.tenant_id)
         return data
 
     proj = Project(
@@ -162,7 +163,7 @@ async def create_project(
 
     ACTIVE_PROJECT_STATE[request.state.tenant_id] = proj.id
     data = _serialize_project(proj)
-    await event_bus.emit_event("project.activated", "global", data, agent_id="desktop_companion")
+    await event_bus.emit_event("project.activated", "global", data, agent_id="desktop_companion", tenant_id=request.state.tenant_id)
     return data
 
 
@@ -173,7 +174,7 @@ async def activate_project(project_id: str, request: Request, db: AsyncSession =
         raise HTTPException(status_code=404, detail="Project not found")
     ACTIVE_PROJECT_STATE[request.state.tenant_id] = proj.id
     data = _serialize_project(proj)
-    await event_bus.emit_event("project.activated", "global", data, agent_id="desktop_companion")
+    await event_bus.emit_event("project.activated", "global", data, agent_id="desktop_companion", tenant_id=request.state.tenant_id)
     return {"status": "activated", "project": data}
 
 
@@ -242,7 +243,7 @@ async def scan_project_errors(
         "warning_count": report["warning_count"],
     }
     audit_ledger.append("global", "workspace.errors_scanned", "error_scanner", payload)
-    await event_bus.emit_event("workspace.errors_scanned", "global", payload, agent_id="testing")
+    await event_bus.emit_event("workspace.errors_scanned", "global", payload, agent_id="testing", tenant_id=proj.tenant_id)
     return {"project": _serialize_project(proj), **report}
 
 

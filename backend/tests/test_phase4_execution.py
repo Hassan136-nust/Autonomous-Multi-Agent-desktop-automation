@@ -58,6 +58,9 @@ def test_cost_governor_and_companion_device_pairing_endpoints():
     assert over["budget_exceeded"] is True
 
     with TestClient(app) as client:
+        from tests.operator_session import register_operator
+        assert client.get("/api/v1/auth/devices").status_code == 401
+        register_operator(client)
         upd = client.post(
             "/api/v1/governance/budgets",
             json={"max_tokens": 15000, "max_duration_sec": 120, "model_tier_routing": True},
@@ -84,6 +87,14 @@ def test_cost_governor_and_companion_device_pairing_endpoints():
         assert devs.status_code == 200
         assert any(d["device_id"] == dev_id for d in devs.json()["devices"])
 
+        assert confirm.json()["device"]["user_id"] != "op-1"
+        owner = dict(client.cookies)
+        client.cookies.clear()
+        register_operator(client)
+        assert client.get("/api/v1/auth/devices").json()["devices"] == []
+        assert client.post(f"/api/v1/auth/devices/{dev_id}/revoke").status_code == 404
+        client.cookies.clear()
+        client.cookies.update(owner)
         rev = client.post(f"/api/v1/auth/devices/{dev_id}/revoke")
         assert rev.status_code == 200
         assert rev.json()["status"] == "revoked"

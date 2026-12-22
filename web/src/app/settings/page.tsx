@@ -7,7 +7,7 @@ import toast from "react-hot-toast";
 import { Cpu, Globe, KeyRound, Laptop, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 
 export default function SettingsPage() {
-  const [deviceName, setDeviceName] = useState("Hassan-Workstation");
+  const [deviceName, setDeviceName] = useState("My workstation");
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [devices, setDevices] = useState<any[]>([]);
   const [policies, setPolicies] = useState<any[]>([]);
@@ -34,7 +34,7 @@ export default function SettingsPage() {
       setTierRouting(bud.model_tier_routing ?? true);
       setDevices(dev.devices || []);
     } catch {
-      // Backend offline fallback
+      toast.error("Could not load workspace settings. Refresh to retry.");
     }
   };
 
@@ -46,7 +46,7 @@ export default function SettingsPage() {
     try {
       const res = await apiFetch<any>("/api/v1/auth/pair/request", {
         method: "POST",
-        body: JSON.stringify({ user_id: "operator-default", device_name: deviceName }),
+        body: JSON.stringify({ device_name: deviceName }),
       });
       setPairingCode(res.pairing_code);
       toast.success("6-digit Companion pairing code generated!");

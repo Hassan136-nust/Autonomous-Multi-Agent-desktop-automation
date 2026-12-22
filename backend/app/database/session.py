@@ -31,7 +31,10 @@ engine = create_async_engine(
     database_url,
     echo=settings.DEBUG,
     future=True,
-    poolclass=None if ":memory:" in settings.DATABASE_URL else NullPool,
+    # Render uses one long-lived ASGI loop. Reuse Supabase connections there.
+    **({"pool_size": 4, "max_overflow": 2, "pool_pre_ping": True, "pool_recycle": 600}
+       if not is_sqlite and settings.APP_ENV.lower() == "production"
+       else {"poolclass": None if ":memory:" in database_url else NullPool}),
     connect_args=connect_args,
 )
 

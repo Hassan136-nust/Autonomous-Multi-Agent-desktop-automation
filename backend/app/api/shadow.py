@@ -69,7 +69,7 @@ async def stage_file(req: StageFileRequest, session: dict = Depends(get_current_
         clean_path = ws._safe_rel_path(req.relative_path)
         res = ws.stage_file_write(clean_path, req.new_content, workflow_id=req.workflow_id)
         audit_ledger.append("shadow-workspace", "shadow.staged", "worker_agent", {"path": clean_path, "workflow_id": req.workflow_id or "global", "root_path": ws.base_dir})
-        await event_bus.emit_event("shadow.staged", req.workflow_id or "global", res, agent_id="coding")
+        await event_bus.emit_event("shadow.staged", req.workflow_id or "global", res, agent_id="coding", tenant_id=session["user"]["tenant_id"])
         return res
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -103,7 +103,7 @@ async def promote_shadow_file(req: ShadowPathRequest, session: dict = Depends(ge
         raise HTTPException(status_code=403, detail=str(exc))
     audit_ledger.append(req.workflow_id or "shadow-workspace", "shadow.promoted",
                         session["user"]["email"], {"project_id": req.project_id, "path": clean_path, "revision": req.revision})
-    await event_bus.emit_event("shadow.promoted", req.workflow_id or "global", {"path": clean_path, "root_path": ws.base_dir}, agent_id="execution")
+    await event_bus.emit_event("shadow.promoted", req.workflow_id or "global", {"path": clean_path, "root_path": ws.base_dir}, agent_id="execution", tenant_id=session["user"]["tenant_id"])
     return {"status": "promoted", "relative_path": clean_path, "root_path": ws.base_dir}
 
 

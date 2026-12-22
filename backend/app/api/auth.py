@@ -38,7 +38,6 @@ class LoginRequest(BaseModel):
 
 
 class PairingRequest(BaseModel):
-    user_id: str
     device_name: str
 
 
@@ -136,8 +135,8 @@ async def logout(request: Request, response: Response, db: AsyncSession = Depend
 
 
 @router.post("/pair/request")
-async def request_device_pairing(req: PairingRequest):
-    code = companion_manager.create_pairing_invitation(req.user_id, req.device_name)
+async def request_device_pairing(req: PairingRequest, session: dict = Depends(get_current_user)):
+    code = companion_manager.create_pairing_invitation(session["user"]["id"], req.device_name)
     return {
         "pairing_code": code,
         "expires_in_minutes": 10,
@@ -154,12 +153,14 @@ async def confirm_device_pairing(req: PairingConfirm):
 
 
 @router.get("/devices")
-async def list_paired_devices():
-    return {"devices": companion_manager.list_devices()}
+async def list_paired_devices(session: dict = Depends(get_current_user)):
+    return {"devices": [device for device in companion_manager.list_devices()
+                        if device["user_id"] == session["user"]["id"]]}
 
 
 @router.post("/devices/{device_id}/revoke")
-async def revoke_paired_device(device_id: str):
-    if not companion_manager.revoke_device(device_id):
+async def revoke_paired_device(device_id: str, session: dict = Depends(get_current_user)):
+    device = companion_manager.paired_devices.get(device_id)
+    if not device or device["user_id"] != session["user"]["id"] or not companion_manager.revoke_device(device_id):
         raise HTTPException(status_code=404, detail="Device not found")
     return {"status": "revoked", "device_id": device_id}

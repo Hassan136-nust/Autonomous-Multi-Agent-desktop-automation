@@ -65,17 +65,31 @@ class EventBus:
             # Non-fatal when called before init_db or in headless unit tests
             pass
 
+    async def _publish(self, envelope, tenant_id=None):
+        # Resolve workflow ownership server-side. Never trust event payloads for routing.
+        from app.agents.orchestrator import chief_of_staff
+        wid = envelope["workflow_id"]
+        if wid != "global":
+            state = chief_of_staff.active_workflows.get(wid)
+            if not state or (tenant_id and state.tenant_id != tenant_id):
+                return
+            tenant_id = state.tenant_id
+        if not tenant_id:
+            return
+        room = f"tenant:{tenant_id}"
+        if wid != "global":
+            await self.sio.emit(envelope["event_type"], envelope, room=f"{room}:workflow:{wid}")
+        await self.sio.emit("system.event_feed", envelope, room=room)
+
     async def emit_event(
         self,
         event_type: str,
         workflow_id: str,
         payload: Dict[str, Any],
-        agent_id: Optional[str] = None
+        agent_id: Optional[str] = None,
+        *, tenant_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """
-        Emits a structured event envelope to the room 'workflow:{workflow_id}'
-        and to the global monitoring room 'global:3d_universe'.
-        """
+        """Publish only to the authorized workspace."""
         seq = self._sequence_counters.get(workflow_id, 0) + 1
         self._sequence_counters[workflow_id] = seq
 
@@ -92,10 +106,8 @@ class EventBus:
         self.event_history.append(envelope)
         await self._persist_event(envelope)
 
-        room = f"workflow:{workflow_id}"
         try:
-            await self.sio.emit(event_type, envelope, room=room)
-            await self.sio.emit("system.event_feed", envelope, room="global:3d_universe")
+            await self._publish(envelope, tenant_id)
         except Exception:
             # Allows functioning cleanly in headless test environments without active WS client
             pass
@@ -126,8 +138,7 @@ class EventBus:
         try:
             loop = asyncio.get_running_loop()
             loop.create_task(self._persist_event(envelope))
-            loop.create_task(self.sio.emit(event_type, envelope, room=f"workflow:{workflow_id}"))
-            loop.create_task(self.sio.emit("system.event_feed", envelope, room="global:3d_universe"))
+            loop.create_task(self._publish(envelope))
         except RuntimeError:
             pass
         return envelope
@@ -216,18 +227,24 @@ async def connect(sid, environ):
         return False
     token = cookies[COOKIE].value if COOKIE in cookies else ""
     user = await lookup_session(token)
-    if not user:
+    if not user or not user.tenant_id:
         return False
     await sio.enter_room(sid, f"session:{digest(token)}")
     schedule_expiry(sid, digest(token), user.expires_at)
-    await sio.enter_room(sid, "global:3d_universe")
+    await sio.save_session(sid, {"tenant": user.tenant_id})
+    await sio.enter_room(sid, f"tenant:{user.tenant_id}")
 
 
 @sio.event
 async def join_workflow(sid, data):
     workflow_id = data.get("workflow_id") if isinstance(data, dict) else data
-    if workflow_id:
-        room = f"workflow:{workflow_id}"
+    if isinstance(workflow_id, str) and workflow_id:
+        from app.agents.orchestrator import chief_of_staff
+        tenant = (await sio.get_session(sid)).get("tenant")
+        state = chief_of_staff.active_workflows.get(workflow_id)
+        if not tenant or not state or state.tenant_id != tenant:
+            return
+        room = f"tenant:{tenant}:workflow:{workflow_id}"
         await sio.enter_room(sid, room)
         await sio.emit("room_joined", {"room": room, "status": "active"}, to=sid)
 

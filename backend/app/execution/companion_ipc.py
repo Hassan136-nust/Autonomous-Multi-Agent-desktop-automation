@@ -5,6 +5,7 @@ Human-Governed Autonomous Multi-Agent Desktop Automation Platform & AI Chief of 
 """
 
 import hashlib
+from uuid import uuid4
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from app.core.security import generate_pairing_code
@@ -17,6 +18,8 @@ class CompanionManager:
 
     def create_pairing_invitation(self, user_id: str, device_name: str) -> str:
         code = generate_pairing_code()
+        while code in self.pending_pairings:
+            code = generate_pairing_code()
         self.pending_pairings[code] = {
             "user_id": user_id,
             "device_name": device_name,
@@ -26,7 +29,7 @@ class CompanionManager:
 
     def pair_device(self, pairing_code: str, device_public_key: str) -> Optional[Dict[str, Any]]:
         record = self.pending_pairings.pop(pairing_code, None)
-        if not record:
+        if not record or (datetime.now(timezone.utc) - datetime.fromisoformat(record["created_at"])).total_seconds() >= 600:
             return None
 
         key_clean = (device_public_key or "").strip()
@@ -34,7 +37,7 @@ class CompanionManager:
             return None
 
         fingerprint = hashlib.sha256(key_clean.encode("utf-8")).hexdigest()[:16]
-        device_id = f"dev_{pairing_code}"
+        device_id = f"dev_{uuid4().hex}"
         device_data = {
             "device_id": device_id,
             "user_id": record["user_id"],

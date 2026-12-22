@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useViewer } from "@/components/auth/SessionGate";
+import { usePathname } from "next/navigation";
 import { io, Socket } from "socket.io-client";
 import { API_BASE_URL } from "./api";
 
@@ -12,11 +14,16 @@ export interface LiveSocketEvent {
 }
 
 export function useHuntrSocket(workflowId?: string) {
+  const path = usePathname();
+  const enabled = useViewer() === "member" && !["/", "/login", "/signup"].includes(path);
   const socketRef = useRef<Socket | null>(null);
   const [connected, setConnected] = useState(false);
   const [events, setEvents] = useState<LiveSocketEvent[]>([]);
 
   useEffect(() => {
+    setEvents([]);
+    setConnected(false);
+    if (!enabled) return;
     const proxied = process.env.NEXT_PUBLIC_ORBII_PROXY === "1";
     const socket = io(API_BASE_URL || window.location.origin, {
       withCredentials: true,
@@ -55,7 +62,7 @@ export function useHuntrSocket(workflowId?: string) {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [workflowId]);
+  }, [workflowId, enabled]);
 
   return { connected, events };
 }
