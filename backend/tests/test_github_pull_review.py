@@ -88,7 +88,10 @@ def test_withheld_diffs_prevent_approval_and_analysis(review_api,field,value):
     assert not posted
 
 
-def test_public_diff_cannot_publish(review_api):
+def test_public_diff_cannot_publish(review_api, monkeypatch):
+    diff = b"diff --git a/test.py b/test.py\n--- a/test.py\n+++ b/test.py\n@@ -1 +1 @@\n-x=1\n+x=2\n"
+    monkeypatch.setattr(gh, "download_diff", AsyncMock(return_value=diff))
+    assert gh.public_files(diff.replace(b"test.py", b".env"))[0]["diff"] is None
     client, _, _, posted = review_api
     review = client.get("/github/public/pulls/1/review?repo=example/project").raise_for_status().json()
     assert review["files"][0]["diff"]

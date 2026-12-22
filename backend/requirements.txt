@@ -44,3 +44,5 @@ redis>=5
 prometheus-client>=0.20
 structlog>=24
 PyYAML>=6
+
+unidiff==0.7.5

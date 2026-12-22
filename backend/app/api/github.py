@@ -91,8 +91,7 @@ async def github(token, method, path, **kwargs):
     async with httpx.AsyncClient(timeout=20) as client:
         try:
             response = await client.request(method, "https://api.github.com" + path, headers={
-                **({"Authorization": "Bearer " + token} if token else {}),
-                "Accept": "application/vnd.github+json"}, **kwargs)
+                "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json"}, **kwargs)
         except httpx.RequestError:
             raise HTTPException(502, "GitHub could not be reached.")
     if response.status_code == 401:
@@ -262,9 +261,6 @@ def event_stream(events):
 
 async def review_repo(token, repo):
     root = repo_path(repo)
-    if token is None:
-        # Public review endpoints use only unauthenticated GitHub GET requests.
-        return root
     info = await github(token, "GET", root)
     if info["private"] or not info.get("permissions", {}).get("push"):
         raise HTTPException(403, "Choose a connected public repository with write access.")
@@ -305,9 +301,58 @@ def revision(pr):
     return (pr["base"]["sha"], pr["head"]["sha"])
 
 
+async def download_diff(repo, number):
+    repo_path(repo)
+    if not 0 < number < 10**10:
+        raise HTTPException(400, "Invalid pull request number.")
+    url = f"https://patch-diff.githubusercontent.com/raw/{repo}/pull/{number}.diff"
+    data = bytearray()
+    try:
+        async with httpx.AsyncClient(timeout=18) as client:
+            async with client.stream("GET", url) as response:
+                if response.status_code != 200:
+                    raise HTTPException(422, "No public diff available. Check the link or connect GitHub.")
+                async for block in response.aiter_bytes():
+                    if len(data) + len(block) > 1_000_000:
+                        raise HTTPException(413, "Diff exceeds 1 MB. Connect GitHub to inspect individual files.")
+                    data.extend(block)
+    except httpx.HTTPError:
+        raise HTTPException(502, "Could not download the public diff.")
+    return bytes(data)
+
+
+def public_files(data):
+    from unidiff import PatchSet
+    from unidiff.errors import UnidiffParseError
+    try:
+        patches = PatchSet(data.decode("utf-8"))
+    except (ValueError, UnidiffParseError, IndexError):
+        raise HTTPException(422, "GitHub did not provide a readable text diff.")
+    if not 1 <= len(patches) <= 100:
+        raise HTTPException(422, "Use a public diff with 1 to 100 changed files.")
+    files = []
+    for patch in patches:
+        path = patch.path
+        if not re.fullmatch(r"[a-zA-Z0-9_./ @()+-]+", path):
+            raise HTTPException(422, "Connect GitHub to review encoded file names.")
+        old = patch.source_file.removeprefix("a/")
+        if old != "/dev/null" and not re.fullmatch(r"[a-zA-Z0-9_./ @()+-]+", old):
+            raise HTTPException(422, "Connect GitHub to review encoded file names.")
+        files.append(review_file(dict(filename=path, previous_filename=old,
+            patch="".join(map(str, patch)), additions=patch.added, deletions=patch.removed,
+            status="added" if patch.is_added_file else "removed" if patch.is_removed_file else "modified")))
+    return files
+
+
 @router.get("/public/pulls/{number}/review")
 async def public_review(repo: str, number: int, who=Depends(owner)):
-    return await read_review(repo, number, None, who)
+    data = await download_diff(repo, number)
+    head = hashlib.sha256(data).hexdigest()
+    files = public_files(data)
+    review = seal(dict(owner=who, purpose="public-diff", repo=repo, number=number, head=head))
+    return dict(head=head, base="public diff", total=len(files), files=files,
+                complete=all(f["diff"] for f in files), review=review,
+                url=f"https://github.com/{repo}/pull/{number}")
 
 
 @router.get("/pulls/{number}/review")
@@ -323,9 +368,9 @@ async def read_review(repo: str, number: int, token=Depends(credentials), who=De
     if latest["state"] != "open" or revision(latest) != revision(pr):
         raise HTTPException(409, "The pull request changed. Reload the review.")
     complete = len(files) == pr["changed_files"] and all(f["diff"] for f in files)
-    review = seal(dict(owner=who, purpose="public-pr" if token is None else "existing-pr-review", repo=repo, number=number,
+    review = seal(dict(owner=who, purpose="existing-pr-review", repo=repo, number=number,
                        base=pr["base"]["sha"], head=pr["head"]["sha"], complete=complete,
-                       connection=hashlib.sha256((token or "").encode()).hexdigest()))
+                       connection=hashlib.sha256(token.encode()).hexdigest()))
     return {"head":pr["head"]["sha"], "base":pr["base"]["ref"], "total":pr["changed_files"],
             "complete":complete, "files":files, "review":review, "url":pr["html_url"]}
 
@@ -335,8 +380,8 @@ class ReviewAction(BaseModel):
 
 
 async def current_review(action, token, who):
-    snapshot = unseal(action.review, who, "public-pr" if token is None else "existing-pr-review", 900)
-    if not secrets.compare_digest(snapshot["connection"], hashlib.sha256((token or "").encode()).hexdigest()):
+    snapshot = unseal(action.review, who, "existing-pr-review", 900)
+    if not secrets.compare_digest(snapshot["connection"], hashlib.sha256(token.encode()).hexdigest()):
         raise HTTPException(409, "Reconnect and load this pull request again.")
     root = await review_repo(token, snapshot["repo"])
     url = root + "/pulls/" + str(snapshot["number"])
@@ -380,6 +425,11 @@ async def review_events(req, token, who, include_source):
                 yield {"type":"step","message":"Full source preview unavailable. Reviewing the screened diff."}
         except (HTTPException, ValueError):
             yield {"type":"step","message":"Full source preview withheld. Reviewing the screened diff."}
+    async for event in analyze_diff(file):
+        yield event
+
+
+async def analyze_diff(file):
     model = LLMFactory.get_chat_model()
     if not model:
         raise HTTPException(503, "Configure a model provider to use the AI reviewer.")
@@ -411,7 +461,19 @@ async def analyze_review(req: AnalyzeFile, token=Depends(credentials), who=Depen
 
 @router.post("/public/pull-review/analyze/stream")
 async def stream_public_review(req: AnalyzeFile, who=Depends(owner)):
-    return event_stream(review_events(req, None, who, True))
+    async def events():
+        snapshot = unseal(req.review, who, "public-diff", 900)
+        yield {"type":"step", "message":"Checking the public diff for changes"}
+        data = await download_diff(snapshot["repo"], snapshot["number"])
+        if hashlib.sha256(data).hexdigest() != snapshot["head"]:
+            raise HTTPException(409, "The diff changed. Reload before analyzing.")
+        yield {"type":"step", "message":"Checking file names and screening the patch"}
+        file = next((f for f in public_files(data) if f["path"] == req.path), None)
+        if not file or file["reason"]:
+            raise HTTPException(422, "Choose a visible, screened file.")
+        async for event in analyze_diff(file):
+            yield event
+    return event_stream(events())
 
 
 @router.post("/pull-review/analyze/stream")

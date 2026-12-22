@@ -144,7 +144,7 @@ function ReviewDetail({repo,pr,login,onActivity,readOnly=false}: ReviewProps & {
     {error && <p role="alert" className="gh-error">{error}</p>}
     {!posted && <button className="gh-secondary" disabled={!!busy} onClick={()=>setReload(v=>v+1)}>Reload diff</button>}
     {!snapshot && !error && <p role="status">Loading changed files…</p>}
-    {snapshot && <><p>{snapshot.total} changed files · into {snapshot.base} · revision {snapshot.head.slice(0,7)} · <a href={snapshot.url} target="_blank" rel="noreferrer">Open on GitHub</a></p>
+    {snapshot && <><p>{snapshot.total} changed files · {readOnly ? "Public diff" : "into "+snapshot.base+" · revision"} {snapshot.head.slice(0,7)} · <a href={snapshot.url} target="_blank" rel="noreferrer">Open on GitHub</a></p>
       {!snapshot.complete && <p>Review coverage is partial. Hidden files or files beyond the first 100 require review on GitHub.</p>}
       <label>Changed file <select aria-label="Changed file" value={fileIndex} disabled={!!busy} onChange={e=>{setFileIndex(Number(e.target.value));setSteps([]);setSource(undefined);setError("");}}>
         {snapshot.files.map((f,i)=><option key={f.path} value={i}>{f.path} (+{f.additions} −{f.deletions})</option>)}</select></label>
