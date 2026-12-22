@@ -621,7 +621,7 @@
     animation: tap 1.5s infinite;
   }
   .garden button:is(:hover,:focus-visible) .plant {
-    animation: sway .65s ease-in-out twice;
+    animation: sway .65s ease-in-out 2;
   }
   .board polyline:first-child {
     animation: flow 1s linear infinite;
