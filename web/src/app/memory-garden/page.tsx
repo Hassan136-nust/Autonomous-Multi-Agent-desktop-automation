@@ -1,4 +1,6 @@
 "use client";
+import { GardenRecall } from "@/components/studio/GardenRecall";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sprout, Plus, ArrowRight, Trash2, Search, ChevronRight } from "lucide-react";
@@ -119,6 +121,7 @@ export default function Garden() {
         else if (!dirty) choose();
       }}
     >
+      <GardenRecall revision={items.reduce((n,i)=>n+i.version,0)} onUsed={()=>void refresh()}/>
       <div className={s.grid}>
         <section className={s.card}>
           <div className={s.row}>

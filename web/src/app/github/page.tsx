@@ -123,7 +123,7 @@ export default function GithubWorkspace() {
     </section>}
     {account?.login ? <><nav className="gh-pr-modes" aria-label="GitHub workspace mode">
       <button disabled={!!busy} aria-pressed={mode==="issue"} onClick={()=>setMode("issue")}>Fix an issue</button>
-      <button disabled={!!busy} aria-pressed={mode==="review"} onClick={()=>setMode("review")}>Review a pull request</button>
+      <button disabled={!!busy} data-coach="review" aria-pressed={mode==="review"} onClick={()=>setMode("review")}>Review a pull request</button>
     </nav>{mode==="review" ? <><div className="gh-setup"><label>Repository<select aria-label="Repository" value={repo} onChange={e=>{setRepo(e.target.value);setIssue("");setIssues([]);setPath("");reset();}}>
       <option value="">Select repository</option>{repos.map(r=><option key={r}>{r}</option>)}</select></label></div>
       {repo && <PullReview onActivity={setReviewActivity} key={repo} repo={repo} login={account.login}/>}</> : <><div className="gh-grid"><section className="gh-setup"><h2><GitBranch size={20}/> Issue explorer</h2>

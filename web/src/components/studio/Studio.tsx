@@ -64,6 +64,9 @@ export const ops = {
   tasks: "Find tasks",
   outline: "Outline",
   explain: "AI explain",
+  recall: "Garden notes",
+  brief: "Meeting brief",
+  reply: "AI reply draft",
 };
 export type Op = keyof typeof ops;
 export type Item = {

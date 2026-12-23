@@ -11,6 +11,8 @@ export const useViewer = () => useContext(ViewerContext);
 export function leaveWorkspace() {
   sessionStorage.removeItem("huntr:goal-draft");
   sessionStorage.removeItem("orbii:canvas-text");
+  sessionStorage.removeItem("orbii:reply-review");
+  sessionStorage.removeItem("orbii:reply-target");
   sessionStorage.removeItem("orrery:meeting-input");
   sessionStorage.removeItem("orrery:fix-context");
   localStorage.removeItem("huntr_active_project_id");

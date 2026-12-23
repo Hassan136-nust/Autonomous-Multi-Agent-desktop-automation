@@ -1,0 +1,51 @@
+.garden,.recipes,.coach,.calendar {
+  color:#252039; border-radius:24px; padding:clamp(16px,2vw,26px);
+  border:1px solid #cce6d9; background:radial-gradient(circle at 93% 10%,#fffce9,transparent 35%),linear-gradient(115deg,#dcf8eb,#f6fffb);
+  box-shadow:0 10px 30px #2b184406; min-width:0;
+}
+.recipes {background:linear-gradient(110deg,#ffead8,#fff7ef 65%,#f9ecff);border-color:#f3dac8}
+.calendar {background:#faf7ff;border-color:#dfd2ef}
+.row,.caption,.match {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.row {justify-content:space-between}
+.caption {flex:1 1 260px;flex-wrap:nowrap}
+.caption>svg {box-sizing:content-box;width:23px;height:23px;padding:13px;flex:none;background:white;color:#157358;border-radius:18px}
+.garden h3,.recipes h3,.coach h3,.calendar h3 {font-size:20px;font-weight:720;line-height:1.3;letter-spacing:-.035em}
+.garden p,.recipes p,.coach p,.picker p,.calendar p {font-size:15px;line-height:1.55;color:#524967;overflow-wrap:anywhere;white-space:pre-wrap}
+.stack,.picker {display:grid;gap:12px;min-width:0}
+.stack {margin-top:16px}
+.garden button,.recipes button,.coach button,.picker button,.calendar button {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:16px;min-height:44px;
+  padding:10px 16px;background:#fffeff;color:#39255a;font-size:15px;font-weight:650;cursor:pointer;border:1px solid #35155417;
+}
+.garden button.primary,.coach button.primary,.calendar button.primary {background:#34204f;color:white}
+.garden button:disabled,.recipes button:disabled,.calendar button:disabled {opacity:.55;cursor:default}
+.garden textarea,.calendar input,.calendar textarea {display:block;background:#fff;width:100%;border:1px solid #d6cbe5;border-radius:16px;padding:12px;font-size:16px}
+.garden textarea {min-height:86px}
+.match,.result {background:white;padding:14px;border-radius:16px;border:1px solid #36254a16}
+.match details {flex:1 1 130px;min-width:0;overflow-wrap:anywhere}
+.match summary {cursor:pointer;font-weight:650}
+.match input[type=checkbox]{width:21px;height:21px;accent-color:#176545}
+.match small {color:#176545;font-weight:600}
+.result p {margin:10px 0}
+.picker a {color:#56308c;text-decoration:underline}
+.coach {background:linear-gradient(110deg,#eee6ff,#fff 78%);border-color:#ddcef3;position:relative}
+.guide {width:60px;height:60px;flex-shrink:0;background-size:200% 200%;background-position:100% 0%}
+.focus {outline:3px solid #8d53e8!important;outline-offset:5px;scroll-margin:120px}
+@media(prefers-reduced-motion:no-preference){
+ .focus{animation:halo 1.5s ease-in-out 3}
+ .guide{animation:wave 3s ease-in-out infinite}
+ .result{animation:reveal .25s ease-out}
+}
+@keyframes halo {50%{box-shadow:0 0 0 12px #a074eb36}}
+@keyframes wave {50%{transform:rotate(-6deg) translateY(-3px)}}
+@keyframes reveal {from{opacity:0;transform:translateY(5px)}}
+
+.guide{display:block;background-image:url("/agents/studio.png");background-repeat:no-repeat}
+.dock{position:fixed;right:20px;bottom:86px;z-index:45;max-width:min(340px,calc(100vw - 36px));pointer-events:none}
+.dock>*{pointer-events:auto}
+.dock .coach {padding:18px;box-shadow:0 15px 45px #35205430}
+.dock p {margin:10px 0}
+.dock a {margin-left:16px;font-size:14px;color:#593a87;text-decoration:underline}
+.launch{display:flex;align-items:center;gap:4px;background:#fff;color:#442575;border:1px solid #dfd1fa;border-radius:28px;font-size:15px;font-weight:650;box-shadow:0 6px 25px #3d216922;padding:2px 14px 2px 5px;cursor:pointer}
+.launch .guide {width:44px;height:44px}
+@media(max-width:650px){.dock{right:12px;bottom:72px}.launch{font-size:0;padding:2px;gap:0}.dock .coach{max-height:45dvh;overflow:auto}}

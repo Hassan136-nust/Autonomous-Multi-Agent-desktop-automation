@@ -156,6 +156,10 @@ function ReviewDetail({repo,pr,login,onActivity,readOnly=false}: ReviewProps & {
           <div className="gh-source" aria-label="Reviewed source">{source.lines.map((line,i)=><pre key={i}><span aria-hidden="true">{i+1}</span>{line}</pre>)}</div>
           {(source.total>80 || source.lines.some(l=>l.length===500)) && <p>Showing up to 80 lines and 500 characters per line.</p>}</details>}
         {file.diff ? <div className="gh-code" aria-label="Pull request diff">{file.diff.split("\n").map((line,i)=><pre key={i} className={line.startsWith("+")?"plus":line.startsWith("-")?"minus":""}>{line || " "}</pre>)}</div> : <p className="gh-log">{file.reason}</p>}</section>}
+      {file?.diff && <button className="gh-secondary" disabled={!!busy || file.diff.length>12000} onClick={()=>{
+          sessionStorage.setItem("orbii:canvas-text",file.diff!);
+          window.location.assign("/air-canvas?from=diff");
+        }}>Open screened diff in Air Canvas ↗</button>}
       {file?.diff && <><button className="gh-secondary" disabled={!!busy} onClick={analyze}>{busy==="analyze"?"Reviewing file…":"Analyze file with AI"}</button>
         <p>The configured AI provider receives this screened diff.</p>
         {notes[file.path] && <section className="gh-review-report" aria-label="AI review notes"><h3>AI review notes</h3>

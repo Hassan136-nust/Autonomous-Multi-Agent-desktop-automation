@@ -4,6 +4,7 @@ import "./globals.css";
 import { LenisProvider } from "@/components/providers/LenisProvider";
 import { SessionGate } from "@/components/auth/SessionGate";
 import { FloatingCameraDock } from "@/components/gestures/FloatingCameraDock";
+import { LiveCoach } from "@/components/studio/LiveCoach";
 import { Toaster } from "react-hot-toast";
 
 const geistSans = Geist({
@@ -41,6 +42,7 @@ export default function RootLayout({
         <LenisProvider>
           <SessionGate>
             {children}
+            <LiveCoach />
             <FloatingCameraDock />
           </SessionGate>
           <Toaster position="bottom-left" />

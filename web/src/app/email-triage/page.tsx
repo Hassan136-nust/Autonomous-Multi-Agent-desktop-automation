@@ -183,6 +183,23 @@ export default function EmailTriagePage() {
       }
       setHistory(res.history);
       setRun(res.latest_run || null);
+      const raw=sessionStorage.getItem("orbii:reply-review");
+      if(raw){
+        sessionStorage.removeItem("orbii:reply-review");
+        try {
+          const item=JSON.parse(raw);
+          const source=await apiFetch<TriageRun>("/api/v1/email-triage/runs/"+encodeURIComponent(item.run));
+          const draft=source.drafts.find(d=>d.draft_id===item.draft && d.status==="awaiting_approval");
+          if(!draft || typeof item.text!=="string")throw new Error();
+          setRun(source);
+          setEditingDraftId(draft.draft_id);
+          setEditTone(draft.tone||"professional");
+          const subject=item.text.match(/^Subject:\s*(.+)\r?\n/i);
+          setEditSubject(subject?.[1]||draft.subject);
+          setEditBody(item.text.slice(subject?.[0].length||0).trim());
+          toast.success("Review your Canvas reply. Save edits before approving.");
+        }catch{toast.error("That draft is no longer available for editing.")}
+      }
     } catch {
       // Backend might still be starting
     } finally {
@@ -830,6 +847,15 @@ export default function EmailTriagePage() {
                         </span>
                       </div>
                       <p className="text-xs text-slate-600 whitespace-pre-line">{em.sanitized_body}</p>
+                      {!em.injection_detected && <button className="mr-4 text-xs font-semibold text-purple-800" onClick={()=>{
+                        const text = [em.subject,em.sanitized_body].join("\n");
+                        if(text.length>12000){toast.error("Select a shorter message for Canvas.");return}
+                        const draft=run.drafts.find(d=>d.email_id===em.id && d.status==="awaiting_approval");
+                        sessionStorage.removeItem("orbii:reply-target");
+                        if(draft)sessionStorage.setItem("orbii:reply-target",JSON.stringify({run:run.run_id,draft:draft.draft_id}));
+                        sessionStorage.setItem("orbii:canvas-text",text);
+                        window.location.assign("/air-canvas?from=email");
+                      }}>Open in Air Canvas ↗</button>}
                       {!em.injection_detected && <button className="text-xs font-semibold text-purple-800" onClick={()=>{
                         try {
                           sessionStorage.setItem("orrery:meeting-input",JSON.stringify({run:run.run_id,message:em.id}));
@@ -920,7 +946,7 @@ export default function EmailTriagePage() {
                         </div>
 
                         {isEditing ? (
-                          <div className="space-y-2.5 bg-purple-50/70 p-3 rounded-xl border border-purple-200">
+                          <div ref={el=>{if(el && !el.dataset.viewed){el.dataset.viewed="1";el.scrollIntoView({block:"center"})}}} className="space-y-2.5 bg-purple-50/70 p-3 rounded-xl border border-purple-200">
                             <div className="flex items-center gap-2">
                               <input
                                 value={editSubject}

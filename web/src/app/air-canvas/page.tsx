@@ -25,6 +25,16 @@ import {
 import s from "@/components/studio/studio.module.css";
 import toast from "react-hot-toast";
 
+import {MemoryPicker, type RefNote} from "@/components/studio/GardenRecall";
+import {CalendarExport} from "@/components/studio/CalendarExport";
+import a from "@/components/studio/assist.module.css";
+
+const recipes: {label:string; steps:Op[]}[] = [
+  {label:"Email → meeting brief",steps:["clean","brief"]},
+  {label:"Garden → reply draft",steps:["clean","recall","reply"]},
+  {label:"Notes → action list",steps:["clean","tasks"]},
+  {label:"Code → explanation",steps:["explain"]},
+];
 const tools = Object.keys(ops) as Op[];
 type Point = { x: number; y: number };
 function pos(i: number) {
@@ -38,7 +48,10 @@ function near(p: Point, n: number) {
 export default function Canvas() {
   const guide = useLesson(3);
   const { items, status, refresh } = useItems("flow");
+  const [replyTarget,target]=useState<{run:string;draft:string}>();
+  const [notes,chooseNotes]=useState<RefNote[]>([]);
   const [steps, set] = useState<Op[]>([]);
+  const hasAI=steps.some(op=>op==="explain"||op==="reply");
   const [input, write] = useState("");
   const [index, select] = useState(0);
   const [tool, pick] = useState(0);
@@ -53,12 +66,21 @@ export default function Canvas() {
     const value = sessionStorage.getItem("orbii:canvas-text");
     if (value) {
       write(value);
+      const source=new URLSearchParams(location.search).get("from");
+      if(source==="email"){
+        set(["clean","brief"]);
+        const stored=sessionStorage.getItem("orbii:reply-target");
+        sessionStorage.removeItem("orbii:reply-target");
+        if(stored)target(JSON.parse(stored));
+      }
+      if(source==="diff")set(["explain"]);
       sessionStorage.removeItem("orbii:canvas-text");
     }
   }, []);
   function change(next: Op[], active = 0) {
     if (busy) return;
     set(next);
+    chooseNotes([]);
     select(Math.max(0, active));
     output([]);
     allow(false);
@@ -69,7 +91,8 @@ export default function Canvas() {
       toast.error("Six skills per workflow.");
       return;
     }
-    if (tools[i] === "explain" && steps.includes("explain")) {
+    if(tools[i]==="recall" && steps.includes("recall")){toast.error("Only one Garden step per workflow.");return;}
+    if (["reply","explain"].includes(tools[i]) && hasAI) {
       toast.error("Only one AI step per workflow.");
       return;
     }
@@ -138,7 +161,7 @@ export default function Canvas() {
   const runnable =
     !!input.trim() &&
     steps.length > 0 &&
-    (!steps.includes("explain") || consent) &&
+    (!hasAI || consent) && (!steps.includes("recall") || notes.length>0) &&
     !busy;
   async function run() {
     if (!runnable) return;
@@ -151,6 +174,7 @@ export default function Canvas() {
           text: input,
           steps,
           allow_provider: consent,
+          memories: notes,
         }),
       );
       await guide.advance(2);
@@ -190,6 +214,13 @@ export default function Canvas() {
       }}
       hint="Swipe to choose a skill. Pinch and draw a loop, then release to pointing. Drag between nodes to reorder. Thumb runs."
     >
+      <section data-coach="recipe" data-has-steps={!!steps.length} data-missing-notes={steps.includes("recall")&&!notes.length} className={a.recipes}>
+        <h3>Start with a recipe</h3>
+        <p>Choose a sequence to replace the current steps. Bring a message from Email Triage, a screened diff from GitHub or a note from your Garden.</p>
+        <div className={a.row} style={{marginTop:12,justifyContent:"flex-start"}}>
+          {recipes.map(r=><button key={r.label} disabled={busy} onClick={()=>change(r.steps)}>{r.label}</button>)}
+        </div>
+      </section>
       <div className={s.grid}>
         <section className={s.card}>
           <h2>Build a workflow</h2>
@@ -331,21 +362,24 @@ export default function Canvas() {
             value={input}
             onChange={(e) => {
               write(e.target.value);
+              chooseNotes([]);
               output([]);
               allow(false);
               if (e.target.value.trim()) void guide.advance(0);
             }}
           />
-          {steps.includes("explain") && (
+          {steps.includes("recall") && <MemoryPicker text={input} selected={notes} disabled={busy}
+            select={next=>{chooseNotes(next);allow(false);output([])}}/>}
+          {hasAI && (
             <label>
               <input
                 disabled={busy}
                 type="checkbox"
-                checked={consent}
+                data-coach="consent" checked={consent}
                 onChange={(e) => allow(e.target.checked)}
               />{" "}
               Share the text entering this AI step with my configured provider
-              for this run.
+              for this run, including any preceding Garden excerpts. Review the draft before using it.
             </label>
           )}
           <button
@@ -365,6 +399,12 @@ export default function Canvas() {
               <pre>{r.text}</pre>
             </details>
           ))}
+          {replyTarget && result.at(-1)?.step==="reply" && <button className={s.dark} onClick={()=>{
+            sessionStorage.setItem("orbii:reply-review",JSON.stringify({...replyTarget,text:result.at(-1)?.text}));
+            window.location.assign("/email-triage");
+          }}>Edit reply in Email Triage ↗</button>}
+          {!!result.length && <div data-coach="output">{result.some(r=>r.step==="brief") &&
+            <CalendarExport text={result.find(r=>r.step==="brief")!.text}/>}</div>}
           {!!result.length && (
             <Output text={result[result.length - 1].text} source="Air Canvas" />
           )}

@@ -56,7 +56,7 @@ export default function MeetingPrep(){
       <fieldset disabled={busy}>{messages.map((m,i)=><article id={"source-"+encodeURIComponent(m.id)} key={m.id} className="task-source">
         <label><input type="checkbox" checked={chosen.includes(m.id)} onChange={e=>{setChosen(e.target.checked?[...chosen,m.id]:chosen.filter(id=>id!==m.id));setBrief(undefined);}}/>{m.subject}</label>
         <small>{m.sender}</small><details open={i===0}><summary>Read email</summary><p>{m.body}</p></details></article>)}</fieldset>
-      <button className="gh-action" disabled={!chosen.length||busy} onClick={prepare}>Prepare brief</button></section>
+      <button className="gh-action" disabled={!chosen.length||busy} data-coach="prepare" onClick={prepare}>Prepare brief</button></section>
       <section className="gh-setup" aria-live="polite"><h2>Meeting brief</h2>{!brief?<p>Select the messages to include. Related subjects can be reviewed together.</p>:
         groups.map(([key,label])=><section key={key}><h3>{label}</h3>{brief[key].length?<ul>{brief[key].map((p,i)=><li key={i}>{p.text} <a href={"#source-"+encodeURIComponent(p.source)}>Source email ↗</a></li>)}</ul>:<p>None identified in the selected messages.</p>}</section>)}</section></div>
     {brief&&<form className="gh-setup task-calendar" onSubmit={e=>{e.preventDefault();void download();}}><h2>Calendar draft</h2><label>Meeting title<input required maxLength={300} value={title} onChange={e=>setTitle(e.target.value)}/></label>

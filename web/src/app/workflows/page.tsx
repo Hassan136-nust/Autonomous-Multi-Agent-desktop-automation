@@ -1,4 +1,6 @@
 "use client";
+import { GardenRecall } from "@/components/studio/GardenRecall";
+
 
 import { AgentCrew, SWARM_NODES } from "./AgentCrew";
 import React, { useEffect, useMemo, useState } from "react";
@@ -837,6 +839,7 @@ export default function WorkflowsPage() {
 
           </div>
           {mode === "it_admin" && <FileOrganizationDemo />}
+          <GardenRecall goal={goal} />
           <div className="rounded-2xl bg-white border border-[#dcd1ee] focus-within:ring-2 focus-within:ring-violet-300">
             <textarea id="goal" value={goal} disabled={loading} onChange={e=>{setGoal(e.target.value);setPreview("")}}
               rows={3} className="w-full p-4 text-[15px] text-[#241939] outline-none resize-y"
@@ -857,7 +860,7 @@ export default function WorkflowsPage() {
               {loading && action==="run" ? <Loader2 size={16} className="animate-spin"/> : <Play size={16}/>}
               {loading && action==="run" ? "Working…" : "Run task"}
             </button>
-            <button onClick={handlePreview} disabled={loading || !goal.trim()}
+            <button data-coach="preview" onClick={handlePreview} disabled={loading || !goal.trim()}
               className="flex gap-2 items-center rounded-full px-5 py-3 text-[#492d79] bg-[#eee6fc] hover:bg-purple-100 disabled:opacity-60 cursor-pointer">
               <GitBranch size={16}/>{loading && action==="preview" ? "Planning…" : "Preview plan"}
             </button>

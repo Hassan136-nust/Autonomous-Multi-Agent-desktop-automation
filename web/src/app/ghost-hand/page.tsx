@@ -9,6 +9,7 @@ import {
   lessons,
   useItems,
 } from "@/components/studio/Studio";
+import a from "@/components/studio/assist.module.css";
 import s from "@/components/studio/studio.module.css";
 
 const routes = [0, 2, 3];
@@ -30,6 +31,16 @@ export default function GhostHand() {
       }}
       hint="Swipe to choose a lesson. Hold thumbs up to start."
     >
+      <section className={a.coach}>
+        <div className={a.caption}><span className={a.guide} aria-hidden/><div>
+          <h3>Guide me while I work</h3>
+          <p>Open a page with live guidance. Ghost Hand checks which controls are ready and points to the next step. Your text stays out of these checks.</p>
+        </div></div>
+        <div className={a.row} style={{marginTop:14,justifyContent:"flex-start"}}>
+          {["Workflows","GitHub","Meeting prep","Magic Lens","Memory Garden","Air Canvas"].map(label=>
+            <button key={label} onClick={()=>router.push("/"+label.toLowerCase().replace(" ","-")+"?coach=1")}>{label} ↗</button>)}
+        </div>
+      </section>
       <div className={s.row}>
         <h2>Choose a lesson</h2>
         {status || (
