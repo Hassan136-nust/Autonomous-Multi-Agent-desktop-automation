@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { apiFetch } from "@/lib/api";
 import toast from "react-hot-toast";
-import { ArrowRight, Building2, Lock, Mail, ShieldCheck, LoaderCircle } from "lucide-react";
+import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, ShieldCheck, LoaderCircle } from "lucide-react";
 import { LandingPortrait } from "../landing/LandingPortrait";
 import a from "./auth.module.css";
 
@@ -20,12 +20,14 @@ export const AuthSlidingShell: React.FC<AuthSlidingShellProps> = ({ initialMode 
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [organizationName, setOrganizationName] = useState("Orbii Workspace");
   const [email, setEmail] = useState("");
+  const [visible, setVisible] = useState(false);
   const [password, setPassword] = useState("");
   const [field, setField] = useState('');
   const [loading, setLoading] = useState(false);
 
   const switchMode = (next: "login" | "signup") => {
     setField('');
+    setVisible(false);
     setMode(next);
     if (typeof window !== "undefined") {
       window.history.replaceState(null, "", next === "login" ? "/login" : "/signup");
@@ -145,7 +147,7 @@ export const AuthSlidingShell: React.FC<AuthSlidingShellProps> = ({ initialMode 
               <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-white border border-[#C7B5E2]/60">
                 <Lock className="w-4 h-4 text-[#585066]" />
                 <input id="password" autoComplete={isSignup ? "new-password" : "current-password"}
-                  type="password"
+                  type={visible ? "text" : "password"}
                   required
                   minLength={isSignup ? 8 : 1}
                   value={password}
@@ -153,6 +155,11 @@ export const AuthSlidingShell: React.FC<AuthSlidingShellProps> = ({ initialMode 
                   placeholder={isSignup ? "At least 8 characters" : "Enter your password"}
                   className="w-full text-sm bg-transparent focus:outline-none text-[#1C1921]"
                 />
+                <button type="button" aria-label={visible ? "Hide password" : "Show password"}
+                  aria-controls="password" onClick={() => setVisible(v => !v)}
+                  className="shrink-0 -my-2 -mr-2 rounded-full p-2 text-[#585066] hover:bg-purple-50 hover:text-purple-800 focus-visible:ring-2 focus-visible:ring-purple-500 cursor-pointer">
+                  {visible ? <EyeOff size={19} aria-hidden /> : <Eye size={19} aria-hidden />}
+                </button>
               </div>
             </div>
 

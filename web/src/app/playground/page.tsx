@@ -242,6 +242,7 @@ export default function Playground() {
               renderNavigation={({preview:video,start,ready,starting,error:issue,gesture,progress})=><>
                 <div className={s.video}>{video}</div>
                 <div>{ready?<><b>{gesture.replaceAll("_"," ")}</b><progress max={100} value={progress}/></>:<button onClick={start} disabled={starting}>{starting?"Starting…":"Enable camera"}</button>}
+                  <button type="button" onClick={toggleCamera}>Close camera</button>
                   <small>{issue || (help || confirm?"Paused": "Pinch to drag · Thumb to confirm · Palm to cancel · Swipe to rewind")}</small>
                 </div>
               </>}/>

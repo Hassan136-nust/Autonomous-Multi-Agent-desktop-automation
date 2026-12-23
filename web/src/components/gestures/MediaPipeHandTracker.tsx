@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Camera, Hand, ShieldAlert, CheckCircle2 } from "lucide-react";
+import { Camera, CameraOff, Hand, ShieldAlert, CheckCircle2 } from "lucide-react";
 
 import { PhoneCamera } from "./PhoneCamera";
 import { createPoseHold } from "./poseHold";
@@ -185,12 +185,14 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
+      if (controller.signal.aborted) return;
       setCameraActive(true);
 
       const { FilesetResolver, GestureRecognizer } = await import("@mediapipe/tasks-vision");
       const vision = await FilesetResolver.forVisionTasks(
         "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm"
       );
+      if (controller.signal.aborted) return;
       const recognizer = await withVisionLogs(() => GestureRecognizer.createFromOptions(vision, {
         baseOptions: {
           modelAssetPath:
@@ -436,9 +438,32 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
     };
   }, []);
 
-  const phoneCamera=<PhoneCamera disabled={starting || cameraActive}
+  const [phoneKey, setPhoneKey] = useState(0);
+  const running = starting || cameraActive;
+  const stopTracking = () => {
+    capture.current?.abort();
+    capture.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+    const canvas = canvasRef.current;
+    if (canvas) canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    pinchStartRef.current = pinchOriginRef.current = lastScrollYRef.current = null;
+    isDraggingRef.current = false;
+    swipeSamplesRef.current = [];
+    onAirCursorUpdateRef.current?.({
+      ...smoothedCursorRef.current, active: false, pinching: false, clicked: false,
+      dragging: false, dragEnded: false, dragCanceled: true, scrollDeltaY: 0,
+      swipe: null, gesture: "NONE",
+    });
+    setStarting(false);
+    setCameraActive(false);
+    setModelReady(false);
+    setGesture("NONE");
+    setDwellPct(0);
+    setStatusText("Camera off");
+  };
+  const phoneCamera=<PhoneCamera key={phoneKey} disabled={running}
     onStream={stream=>{capture.current?.abort();capture.current=null;void startTracking(stream)}}
-    onStop={()=>{capture.current?.abort();capture.current=null;setStarting(false);setCameraActive(false);setModelReady(false);setGesture("NONE");setDwellPct(0)}} />;
+    onStop={stopTracking} />;
   if (renderNavigation) {
     return <>{phoneCamera}{renderNavigation({
       preview: <>
@@ -457,11 +482,16 @@ export const MediaPipeHandTracker: React.FC<MediaPipeHandTrackerProps> = ({
           {compact ? "LIVE CAMERA (21 LANDMARKS)" : "MEDIAPIPE 21-LANDMARK HAND TRACKER"}
         </span>
         <button
-          onClick={()=>void startTracking()}
-          className="bg-[#1C1921] text-white px-3.5 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-[#312B3B]"
+          type="button"
+          onClick={() => {
+            if (!running) return void startTracking();
+            stopTracking();
+            setPhoneKey(k => k + 1);
+          }}
+          className="shrink-0 bg-[#1C1921] text-white px-3.5 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-[#312B3B]"
         >
-          <Camera className="w-3.5 h-3.5" />
-          {cameraActive ? (modelReady ? "Live" : "Loading...") : "Enable Webcam"}
+          {running ? <CameraOff size={15} /> : <Camera size={15} />}
+          {running ? "Close camera" : "Enable Webcam"}
         </button>
       </div>
 

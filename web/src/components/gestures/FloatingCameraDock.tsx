@@ -11,7 +11,7 @@ import {
   Archive,
   Camera,
   CheckCircle2,
-  ChevronDown,
+  X,
   GripVertical,
   Monitor,
   MousePointer2,
@@ -494,7 +494,7 @@ export const FloatingCameraDock: React.FC = () => {
   return (
     <>
       {/* Smart Drop-to-Agent Zones (visible during spatial pinch-drag) */}
-      {airCursorEnabled && dragItem && (
+      {open && airCursorEnabled && dragItem && (
         <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[9998] flex flex-wrap items-center justify-center gap-3 px-4 py-3 rounded-[24px] bg-white/90 backdrop-blur-xl shadow-2xl border border-purple-200">
           {SMART_DROP_ZONES.map((zone) => {
             const Icon = zone.icon;
@@ -516,7 +516,7 @@ export const FloatingCameraDock: React.FC = () => {
       )}
 
       {/* Global Air-Cursor & Ghost Drag Card Overlay */}
-      {airCursorEnabled && airCursor.active && (
+      {open && airCursorEnabled && airCursor.active && (
         <div
           className="fixed top-0 left-0 pointer-events-none z-[9999]"
           style={{
@@ -566,10 +566,10 @@ export const FloatingCameraDock: React.FC = () => {
 
       <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-2.5">
       {open && (
-        <div className="w-80 sm:w-96 glass-card rounded-[24px] p-4 shadow-2xl border border-[#C7B5E2]/80 space-y-3">
+        <div className="w-80 sm:w-96 max-w-[calc(100vw-2.5rem)] max-h-[calc(100dvh-6rem)] overflow-y-auto glass-card rounded-[24px] p-4 shadow-2xl border border-[#C7B5E2]/80 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-mono font-bold text-[#583996]">
-              FLOATING CAMERA &amp; AIR-CURSOR GATE
+              Camera Gate
             </span>
             <div className="flex items-center gap-1.5">
               <button
@@ -604,9 +604,9 @@ export const FloatingCameraDock: React.FC = () => {
                 type="button"
                 onClick={() => setOpen(false)}
                 className="p-1 rounded-full hover:bg-white text-[#585066] cursor-pointer"
-                aria-label="Minimize Camera Dock"
+                aria-label="Close camera dock"
               >
-                <ChevronDown className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
           </div>
