@@ -1,7 +1,43 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Maximize2, Minimize2, X } from "lucide-react";
+import styles from "./phoneCamera.module.css";
 import { QRCodeSVG } from "qrcode.react";
 import type Viewer from "@vdoninja/sdk";
+
+function PairingDialog({ url, status, close }: { url: string; status: string; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [large, setLarge] = useState(false);
+  useEffect(() => {
+    const panel = dialog.current!;
+    panel.showModal();
+    return () => panel.close();
+  }, []);
+
+  // Keep the QR outside workspace icon sizing rules and clipped camera panels.
+  return createPortal(
+    <dialog ref={dialog} className={styles.panel} data-large={large}
+      aria-label="Pair your phone camera" onCancel={close}
+      onClick={event => { if (event.target === event.currentTarget) close(); }}>
+      <div className={styles.content}>
+        <div className={styles.heading}>
+          <img src="/orbii-crew.svg" alt="" width={44} height={44} />
+          <h2>Pair your phone</h2>
+          <button type="button" onClick={close} aria-label="Close pairing"><X size={22} /></button>
+        </div>
+        <p>Scan with your phone's camera. Open the VDO.Ninja link, allow camera access and tap <strong>Start</strong>.</p>
+        <QRCodeSVG className={styles.code} size={360} marginSize={4} level="M"
+          title="Phone camera pairing QR code" value={url} />
+        <button type="button" className={styles.zoom} onClick={() => setLarge(v => !v)}>
+          {large ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+          {large ? "Standard size" : "Enlarge QR code"}
+        </button>
+        <p role="status">{status}</p>
+      </div>
+    </dialog>, document.body
+  );
+}
 
 export function PhoneCamera({onStream,onStop,disabled}: {onStream:(stream:MediaStream)=>void;onStop:()=>void;disabled:boolean}) {
   const [pair,setPair]=useState<{id:string;password:string}>();
@@ -40,10 +76,10 @@ export function PhoneCamera({onStream,onStop,disabled}: {onStream:(stream:MediaS
     <button type="button" disabled={!pair&&disabled} onClick={()=>{
       if(pair){setPair(undefined);setStatus("");return}
       const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
-      setConnected(false);setStatus("Scan with your phone, allow camera access and tap Start.");
+      setConnected(false);setStatus("Waiting for your phone...");
       setPair({id:token(),password:token()});
     }} className="rounded-full bg-purple-900 px-4 py-2 font-semibold text-white disabled:opacity-50">{pair?(connected?"Disconnect phone":"Close pairing"):"Use phone camera"}</button>
-    {pair&&!connected&&<QRCodeSVG className="mx-auto my-3" size={200} marginSize={4} value={"https://vdo.ninja/?push="+pair.id+"&password="+pair.password+"&webcam&autostart&noaudio"} />}
-    {status&&<p role="status" className="mt-2">{status}</p>}
+    {pair&&!connected&&<PairingDialog status={status} close={()=>{setPair(undefined);setStatus("")}} url={"https://vdo.ninja/?push="+pair.id+"&password="+pair.password+"&webcam&autostart&noaudio"} />}
+    {status&&(!pair||connected)&&<p role="status" className="mt-2">{status}</p>}
   </div>
 }
