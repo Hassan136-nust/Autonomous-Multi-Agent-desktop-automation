@@ -111,3 +111,15 @@ def test_live_guide(client):
     assert tip(stuck=True)["suggest"]
     client.app.dependency_overrides[studio.owner]=lambda:"b"
     assert tip()["suggest"]
+
+
+@pytest.mark.parametrize("ready,target", [
+    ([], "title"),
+    (["details"], "title"),
+    (["input"], "details"),
+    (["input","details"], "save"),
+    (["input","details","saved"], "reuse"),
+])
+def test_memory_guide_requires_both_fields(client,ready,target):
+    response=client.post("/studio/coach",json={"page":"memory-garden","ready":ready})
+    assert response.json()["target"] == target

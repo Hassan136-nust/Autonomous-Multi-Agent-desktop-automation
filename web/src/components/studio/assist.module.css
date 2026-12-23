@@ -49,3 +49,7 @@
 .launch{display:flex;align-items:center;gap:4px;background:#fff;color:#442575;border:1px solid #dfd1fa;border-radius:28px;font-size:15px;font-weight:650;box-shadow:0 6px 25px #3d216922;padding:2px 14px 2px 5px;cursor:pointer}
 .launch .guide {width:44px;height:44px}
 @media(max-width:650px){.dock{right:12px;bottom:72px}.launch{font-size:0;padding:2px;gap:0}.dock .coach{max-height:45dvh;overflow:auto}}
+
+@media(min-width:950px){
+  .dock[data-garden="true"]{left:max(110px,7vw);right:auto;bottom:24px}
+}

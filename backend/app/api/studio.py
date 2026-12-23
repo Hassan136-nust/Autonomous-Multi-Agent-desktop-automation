@@ -201,7 +201,7 @@ async def run(req: Run, user=Depends(owner), db=Depends(get_db)):
 
 class Guidance(BaseModel):
     page: Literal["memory-garden","air-canvas","magic-lens","github","workflows","meeting-prep"]
-    ready: set[Literal["input","steps","saved","image","repo","pull","diff","review","output","consent","notes","messages"]] = Field(default_factory=set)
+    ready: set[Literal["input","details","steps","saved","image","repo","pull","diff","review","output","consent","notes","messages"]] = Field(default_factory=set)
     stuck: bool = False
 
 
@@ -209,9 +209,11 @@ def next_action(page, flags):
     if page == "memory-garden":
         if "saved" in flags:
             return "reuse", "Open this saved note in Air Canvas to turn it into a brief or a task list."
-        if "input" in flags:
-            return "save", "Check your title and note, then save them before switching pages."
-        return "title", "Give the note a searchable title like HCI supervisor. Add the details underneath."
+        if "input" not in flags:
+            return "title", "Name your memory. Try My HCI Supervisor."
+        if "details" not in flags:
+            return "details", "Add a fact in the note below the title. For example, My supervisor is Dr. Farzana Jabeen."
+        return "save", "Your title and note are ready. Use the highlighted button to save this memory."
     if page == "air-canvas":
         if "output" in flags:
             return "output", "Inspect the final text. Expand a step to see what changed, or review a calendar draft."

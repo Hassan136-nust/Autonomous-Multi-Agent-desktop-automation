@@ -8,7 +8,7 @@ import {apiFetch} from "@/lib/api";
 
 const routes=["memory-garden","magic-lens","air-canvas","workflows","github","meeting-prep"];
 const targets:Record<string,string>={
-  title:'[aria-label="Memory title"]',save:'[data-guide="1"] button',reuse:'[data-guide="2"]',
+  title:'[aria-label="Memory title"]',details:'[aria-label="Memory details"]',save:'[data-guide="1"] button:enabled' ,reuse:'[data-guide="2"]',
   input:'[data-guide="0"]',recipe:'[data-coach="recipe"]',notes:'[data-coach="notes"]',
   consent:'[data-coach="consent"]',run:'[data-guide="2"]',output:'[data-coach="output"]',
   capture:'[data-guide="0"]',read:'[data-guide="1"]',goal:'#goal',preview:'[data-coach="preview"]',
@@ -23,6 +23,7 @@ function ready(page:string){
   const state:Record<string,boolean|undefined>={
     input:page==="air-canvas"?value("input"):page==="memory-garden"?value("title"):
       page==="workflows"?value("goal"):enabled("run"),
+    details:page==="memory-garden" && value("details"),
     saved:enabled("reuse"), steps:!!document.querySelector("[data-has-steps=true]"),
     notes:!!document.querySelector("[data-missing-notes=true]"), consent:!!document.querySelector("[data-coach=consent]:not(:checked)"),
     image:enabled("read"), review:el("review")?.getAttribute("aria-pressed")==="true",
@@ -51,12 +52,14 @@ function Coach({page}:{page:string}){
     let timer:ReturnType<typeof setTimeout>;
     function check(stuck=false){
       if(document.hidden||document.querySelector("dialog[open]"))return;
+      if(page==="memory-garden" && !el("title")?.matches(":enabled"))return;
       const state=ready(page);
       if(!open&&!stuck&&location.search.includes("guide=1"))return;
       if(page==="github"&&!el("review"))return;
       const key=JSON.stringify(state);
       if(last===key&&!stuck)return;
       last=key;
+      if(open && page==="memory-garden")set(undefined);
       controller?.abort();
       const request=new AbortController();
       controller=request;
@@ -76,11 +79,15 @@ function Coach({page}:{page:string}){
       if(!open&&(e.target as HTMLElement)?.closest?.("button:disabled")&&++misses>=2){check(true);misses=0}
       idle();
     };
+    const onInput=()=>{
+      if(open && page==="memory-garden")check();
+      else idle();
+    };
     if(open)check();else idle();
     const loop=open?setInterval(()=>check(),750):undefined;
     document.addEventListener("pointerdown",click,true);
-    document.addEventListener("input",idle);
-    return ()=>{clearInterval(loop);clearTimeout(timer);controller?.abort();document.removeEventListener("pointerdown",click,true);document.removeEventListener("input",idle)};
+    document.addEventListener("input",onInput);
+    return ()=>{clearInterval(loop);clearTimeout(timer);controller?.abort();document.removeEventListener("pointerdown",click,true);document.removeEventListener("input",onInput)};
   },[open,page,attempt]);
   useEffect(()=>{
     if(!open||!tip)return;
@@ -89,7 +96,7 @@ function Coach({page}:{page:string}){
     return ()=>node?.classList.remove(s.focus);
   },[tip,open]);
   function close(){show(false);invite(false);set(undefined);sessionStorage.setItem("orbii:quiet:"+page,"1")}
-  return <aside className={s.dock} aria-label="Ghost Hand">
+  return <aside data-garden={open && page==="memory-garden"} className={s.dock} aria-label="Ghost Hand">
     {open?<div className={s.coach}>
       <div className={s.row}><strong>Ghost Hand</strong><button aria-label="Close guide" onClick={close}><X size={18}/></button></div>
       <p aria-live="polite">{error?"Could not load guidance. Try again.":page==="github"&&!tip?"Connect GitHub to follow the review guide.":tip?.hint||"Finding the next step…"}</p>
