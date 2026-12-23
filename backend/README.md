@@ -146,3 +146,6 @@ isk_gate_node -> human_approval_node -> evals_node.
 
 4. **Shadow Workspace (Reversibility by Default):**
    All file writes are staged in `.shadow_overlay` and shown as unified diffs. Changes are promoted to live project files only upon explicit human approval.
+## Render redeployment
+
+The Render service uses `backend/` as its root directory. For a configuration-only release, update `GROQ_API_KEY` in the service environment and choose **Save and deploy**. Keep the key out of Git. After deployment, check `/api/v1/health` for a fresh process uptime and run a short AI request to confirm provider access.
